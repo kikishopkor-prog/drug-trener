@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Lock, Video, Home, Dumbbell, User, Plus, Check, Flame, Droplets, Moon, BookOpen, Library, Power, ListChecks, Link2, Paperclip, Undo2, Redo2, Highlighter, Footprints, Play, ChevronLeft, Users, ClipboardList, Trash2, Calendar, ChevronRight } from "lucide-react";
+import { Lock, Video, Folder, Home, Dumbbell, User, Plus, Check, Flame, Droplets, Moon, BookOpen, Library, Power, ListChecks, Link2, Paperclip, Undo2, Redo2, Highlighter, Footprints, Play, ChevronLeft, Users, ClipboardList, Trash2, Calendar, ChevronRight } from "lucide-react";
 import { CLOUD, hasAuth, signIn, signOut, trainerPoll, trainerInit, trainerSave, trainerLogsPatch, clientGet, clientPatch, diff, mergePatch, secret } from "./cloud.js";
 
 const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -10,6 +10,8 @@ const ym = (s) => s.slice(0, 7);
 const tok = (c) => c.token || c.id; // секретный код в персональной ссылке клиента
 const exKey = (e) => e.libId || e.name.trim().toLowerCase(); // ключ упражнения для рабочих весов
 const assign = (d, cid, e, w) => { const it = (((d.weights ||= {})[cid] ||= {})[exKey(e)] ||= { name: e.name, hist: [] }); if (it.hist.at(-1)?.w !== +w) it.hist.push({ date: today(), w: +w }); };
+const assignAt = (d, cid, e, w, date) => { const it = (((d.weights ||= {})[cid] ||= {})[exKey(e)] ||= { name: e.name, hist: [] }); const i = it.hist.findIndex((h) => h.date === date); if (i >= 0) it.hist[i].w = +w; else it.hist.push({ date, w: +w }); it.hist.sort((a, b) => a.date.localeCompare(b.date)); };
+const awOn = (W, e, date) => { let r; (W?.[exKey(e)]?.hist || []).forEach((h) => { if (h.date <= date) r = h.w; }); return r; };
 const linkOf = (c) => `${window.location.origin}${window.location.pathname}#c/${tok(c)}`;
 const isMissed = (p, L) => !L.done?.[p.id] && (!!L.missed?.[p.id] || p.date < today());
 const ONB = Object.fromEntries(["home", "habits", "ring", "calendar", "workouts", "workout", "memos", "measures", "progress", "achievements"].map((k) => [k, `/onb-${k}.webp`])); // скриншоты для приветствия и онбординга: public/onb-*.webp
@@ -27,7 +29,7 @@ function achievements(me, L, plans) {
   const g = {}; (L.wlog || []).forEach((e) => { g[e.name] ||= {}; g[e.name][e.m] = Math.max(g[e.name][e.m] || 0, e.w); });
 
   return [
-    { e: "👟", t: "Первый шаг", d: "Заполнить профиль и выполнить первую тренировку", ok: !!(me.name && me.age) && Object.keys(L.done || {}).length > 0 },
+    { e: "👟", t: "Первый шаг", d: "Заполнить профиль и выполнить первую тренировку", ok: !!me.name && Object.keys(L.done || {}).length > 0 },
     { e: "💧", t: "Водная стихия", d: "Выполнить норму воды 7 дней подряд", ok: !!gl("water") && run((v) => v.water >= gl("water")) >= 7 },
     { e: "⚡️", t: "Машина шагов", d: "Набрать целевое количество шагов 5 дней за неделю", ok: Object.values(wk).some((c) => c >= 5) },
     { e: "🌟", t: "Идеальная неделя", d: "Закрыть все привычки все 7 дней без пропусков", ok: hb.length > 0 && run((v) => hb.every(([k, , g]) => (v[k] || 0) >= g)) >= 7 },
@@ -400,13 +402,13 @@ const ARTICLES = [
 
 const seed = {
   session: { role: "trainer", clientId: null, onboarded: false },
-  clients: [{ id: "c1", name: "Алекс", age: 29, inbody: { weight: 78.4, muscle: 35.2, fat: 16.8, bmi: 23.9 } }],
+  clients: [{ id: "c1", name: "Алекс" }],
   plans: [{ id: "p1", clientId: "c1", date: today(), title: "Core & Strength", exercises: [
     { id: "e1", libId: "l1", name: "Жим штанги лёжа", url: "https://www.youtube.com/watch?v=rT7DgCr-3pg", comment: "3×8, контролируй негатив" },
     { id: "e2", libId: "l2", name: "Жим гантелей на наклонной", url: "", comment: "3×10" }] }],
   library: [
-    { id: "l1", name: "Жим штанги лёжа", url: "https://www.youtube.com/watch?v=rT7DgCr-3pg", comment: "3×8, контролируй негатив" },
-    { id: "l2", name: "Жим гантелей на наклонной", url: "", comment: "3×10" }],
+    { id: "l1", group: "chest", name: "Жим штанги лёжа", url: "https://www.youtube.com/watch?v=rT7DgCr-3pg", comment: "3×8, контролируй негатив" },
+    { id: "l2", group: "chest", name: "Жим гантелей на наклонной", url: "", comment: "3×10" }],
   memos: ARTICLES,
   weights: {}, memosSeeded: ARTICLES.map((a) => a.id),
   logs: {}, // logs[clientId] = { days: {date:{water,steps,cal}}, done: {planId: date}, sets: {exId:{weight,rpe,ok}} }
@@ -529,10 +531,7 @@ function TemplateEditor({ db, set, init, onClose }) {
       ))}
       {!cur.exercises.length && <p className="text-xs text-neutral-500">В этот день пока пусто — это день отдыха.</p>}
       <div className="space-y-2 rounded-2xl border border-dashed border-white/10 p-3">
-        <select aria-label="Добавить из библиотеки" className="w-full rounded-2xl bg-neutral-800 px-4 py-3 text-sm text-neutral-300" value="" onChange={(e) => addLib(e.target.value)}>
-          <option value="">+ Добавить из библиотеки…</option>
-          {(db.library || []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-        </select>
+        <LibPicker lib={db.library} onPick={(x) => addLib(x.id)} />
         <div className="flex gap-2">
           <Input placeholder="Или своё упражнение" value={custom} onChange={(e) => setCustom(e.target.value)} />
           <Btn red={false} className="shrink-0" onClick={addCustom}>Добавить</Btn>
@@ -562,8 +561,8 @@ function Trainer({ db, set }) {
   const [arm, setArm] = useState(null), [note, setNote] = useState(""), [tplName, setTplName] = useState(""), [edT, setEdT] = useState(null);
 
   const addClient = () => {
-    if (!form.name) return;
-    set((d) => { d.clients.push({ id: uid(), token: secret(), tg: d.clients[0]?.tg || "", name: form.name, age: +form.age || 0, inbody: { weight: +form.weight || 0, muscle: +form.muscle || 0, fat: +form.fat || 0, bmi: +form.bmi || 0 } }); });
+    if (!form.name?.trim()) return;
+    set((d) => { d.clients.push({ id: uid(), token: secret(), tg: d.clients[0]?.tg || "", name: form.name.trim() }); });
     setForm(null);
   };
   const [dow, setDow] = useState(1);
@@ -631,13 +630,13 @@ function Trainer({ db, set }) {
       </div>
 
       {tab === "clients" && !client && !form && (<>
-        <div className="flex items-center justify-between"><H>Клиенты</H><Btn onClick={() => setForm({ name: "", age: "", weight: "", muscle: "", fat: "", bmi: "" })}><Plus size={16} className="mr-1 inline" />Добавить клиента</Btn></div>
+        <div className="flex items-center justify-between"><H>Клиенты</H><Btn onClick={() => setForm({ name: "" })}><Plus size={16} className="mr-1 inline" />Добавить клиента</Btn></div>
         <div className="flex gap-2 text-sm">{[["all", "Все"], ["coaching", "Ведение"], ["program", "Программа"]].map(([k, l]) => <button key={k} type="button" onClick={() => setTierF(k)} className={`rounded-full px-4 py-1.5 ${tierF === k ? "bg-white text-black" : "bg-neutral-900 text-neutral-400"}`}>{l}</button>)}</div>
         <div className="grid gap-3 sm:grid-cols-2">
           {db.clients.filter((c) => tierF === "all" || tierOf(c) === tierF).map((c) => (
             <Card key={c.id} onClick={() => setOpen(c.id)} className="cursor-pointer hover:border-red-600/50">
               <div className="flex items-center justify-between">
-                <div><p className="flex flex-wrap items-center gap-2 text-lg font-bold">{c.name}<span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tierOf(c) === "coaching" ? "bg-red-600/20 text-red-400" : "bg-neutral-800 text-neutral-400"}`}>{tierOf(c) === "coaching" ? "Ведение" : "Программа"}</span>{waitingChecks(db.logs[c.id]).length > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] font-semibold text-white">{waitingChecks(db.logs[c.id]).length} ждут разбора</span>}</p><p className="text-sm text-neutral-500">{c.age} лет · {db.plans.filter((p) => p.clientId === c.id).length} тренировок{c.active === false && " · доступ закрыт"}</p></div>
+                <div><p className="flex flex-wrap items-center gap-2 text-lg font-bold">{c.name}<span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${tierOf(c) === "coaching" ? "bg-red-600/20 text-red-400" : "bg-neutral-800 text-neutral-400"}`}>{tierOf(c) === "coaching" ? "Ведение" : "Программа"}</span></p><p className="text-sm text-neutral-500">{c.age} лет · {db.plans.filter((p) => p.clientId === c.id).length} тренировок{c.active === false && " · доступ закрыт"}</p></div>
                 <ChevronRight className="text-neutral-600" />
               </div>
             </Card>
@@ -648,7 +647,7 @@ function Trainer({ db, set }) {
       {tab === "clients" && form && (
         <Card className="space-y-3">
           <H>Новый клиент</H>
-          {[["name", "Имя"], ["age", "Возраст"], ["weight", "Вес, кг (InBody)"], ["muscle", "Мышечная масса, кг"], ["fat", "Жир, %"], ["bmi", "ИМТ"]].map(([k, l]) => (
+          {[["name", "Имя"]].map(([k, l]) => (
             <Input key={k} placeholder={l} value={form[k]} onChange={(e) => setForm({ ...form, [k]: e.target.value })} />
           ))}
           <div className="flex gap-2"><Btn onClick={addClient}>Сохранить</Btn><Btn red={false} onClick={() => setForm(null)}>Отмена</Btn></div>
@@ -657,23 +656,16 @@ function Trainer({ db, set }) {
 
       {tab === "clients" && client && (<>
         <button onClick={() => setOpen(null)} className="flex items-center text-sm text-neutral-400"><ChevronLeft size={18} />Назад</button>
-        <H>{client.name}, {client.age}</H>
+        <H>{client.name}</H>
         <Card className="space-y-2">
           <p className="text-sm text-neutral-400">Персональная ссылка клиента</p>
           <p className="break-all text-xs text-neutral-300">{linkOf(client)}</p>
           <Btn onClick={() => { navigator.clipboard?.writeText(linkOf(client)); setCopied(true); setTimeout(() => setCopied(false), 2000); }}>{copied ? "Скопировано" : "Скопировать ссылку"}</Btn>
         </Card>
-        <Card>
-          <p className="mb-3 text-sm text-neutral-400">Антропометрия InBody</p>
-          <div className="grid grid-cols-2 gap-3">
-            {[["Вес", client.inbody.weight, "кг"], ["Мышцы", client.inbody.muscle, "кг"], ["Жир", client.inbody.fat, "%"], ["ИМТ", client.inbody.bmi, ""]].map(([l, v, u]) => (
-              <div key={l} className="rounded-2xl bg-neutral-800 p-3"><p className="text-xs text-neutral-500">{l}</p><p className="text-xl font-bold">{v} <span className="text-xs text-neutral-500">{u}</span></p></div>
-            ))}
-          </div>
-        </Card>
         <TierPanel key={"t" + client.id} set={set} client={client} />
-        {tierOf(client) === "coaching" && <TechReview db={db} set={set} client={client} />}
+        <MacrosPanel key={"m" + client.id} set={set} client={client} />
         <GoalsPanel key={client.id} set={set} client={client} />
+        <ExtendPanel key={"x" + client.id} db={db} set={set} client={client} />
         <ClientCalendar db={db} set={set} client={client} />
         <WeightsPanel db={db} set={set} client={client} />
         <Card className="space-y-3">
@@ -735,10 +727,7 @@ function Trainer({ db, set }) {
             ))}
             {!cur.exercises.length && <p className="text-xs text-neutral-500">В этот день пока пусто — это день отдыха.</p>}
             <div className="space-y-2 rounded-2xl border border-dashed border-white/10 p-3">
-              <select className="w-full rounded-2xl bg-neutral-800 px-4 py-3 text-sm text-neutral-300" value={ex.libId} onChange={(e) => { const x = (db.library || []).find((y) => y.id === e.target.value); setEx(x ? { ...ex, libId: x.id, name: x.name, url: x.url, comment: x.comment } : { ...ex, libId: "" }); }}>
-                <option value="">Выбрать из библиотеки…</option>
-                {(db.library || []).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-              </select>
+              <LibPicker lib={db.library} label="Выбрать из библиотеки:" onPick={(x) => setEx({ ...ex, libId: x.id, name: x.name, url: x.url || "", comment: x.comment || "" })} />
               <Input placeholder="Упражнение" value={ex.name} onChange={(e) => setEx({ ...ex, name: e.target.value })} />
               <Input placeholder="Ссылка YouTube / Vimeo" value={ex.url} onChange={(e) => setEx({ ...ex, url: e.target.value })} />
               <div className="grid grid-cols-3 gap-2">
@@ -864,7 +853,7 @@ function ClientApp({ db, set }) {
   const [run, setRun] = useState(null);
   const [memoOpen, setMemoOpen] = useState(null), [memoFrom, setMemoFrom] = useState(null);
   const L = db.logs[cid] || { days: {}, done: {}, sets: {} };
-  const aw = (x) => db.weights?.[cid]?.[exKey(x)]?.hist.at(-1)?.w;
+  const aw = (x, date) => awOn(db.weights?.[cid], x, date);
   // видео и комментарий упражнения из библиотеки подтягиваются актуальные
   const rx = (x) => { const l = x.libId && (db.library || []).find((y) => y.id === x.libId); return l ? { ...x, url: l.url || x.url, comment: x.comment || l.comment } : x; };
   const ensure = (d) => { d.logs[cid] ||= { days: {}, done: {}, sets: {} }; return d.logs[cid]; };
@@ -957,10 +946,10 @@ function ClientApp({ db, set }) {
                       {p.exercises.map((x) => (
                         <div key={x.id} className="flex items-start gap-3 rounded-2xl bg-neutral-800 px-4 py-3 text-sm">
                           <span className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border ${L.sets[x.id]?.ok ? "border-red-600 bg-red-600" : "border-neutral-600"}`}>{L.sets[x.id]?.ok && <Check size={12} />}</span>
-                          <div><p className="font-medium">{x.name}</p>{scheme(x, aw(x)) && <p className="text-xs font-semibold text-red-400">{scheme(x, aw(x))}</p>}{rx(x).comment && <p className="text-xs text-neutral-500">{rx(x).comment}</p>}</div>
+                          <div><p className="font-medium">{x.name}</p>{scheme(x, aw(x, p.date)) && <p className="text-xs font-semibold text-red-400">{scheme(x, aw(x, p.date))}</p>}{rx(x).comment && <p className="text-xs text-neutral-500">{rx(x).comment}</p>}</div>
                         </div>))}
                     </div>
-                    {p.date <= today() ? <Btn onClick={() => setRun(p.id)} className="w-full">{dn ? "Открыть снова" : "Начать тренировку"}</Btn> : <p className="text-xs text-neutral-500">Откроется в день тренировки.</p>}
+                    <Btn onClick={() => setRun(p.id)} className="w-full">{dn ? "Открыть снова" : "Начать тренировку"}</Btn>
                   </div>
                 </div>
               </div>
@@ -972,12 +961,8 @@ function ClientApp({ db, set }) {
 
       {tab === "profile" && (<>
         <H>Профиль</H>
-        <Card><p className="text-2xl font-bold">{me.name}</p><p className="text-neutral-500">{me.age} лет</p></Card>
-        <Card><p className="mb-3 text-sm text-neutral-400">Показатели InBody</p>
-          <div className="grid grid-cols-2 gap-3">
-            {[["Вес", me.inbody.weight, "кг"], ["Мышцы", me.inbody.muscle, "кг"], ["Жир", me.inbody.fat, "%"], ["ИМТ", me.inbody.bmi, ""]].map(([l, v, u]) => (
-              <div key={l} className="rounded-2xl bg-neutral-800 p-3"><p className="text-xs text-neutral-500">{l}</p><p className="text-xl font-bold">{v} <span className="text-xs text-neutral-500">{u}</span></p></div>
-            ))}</div></Card>
+        <Card><p className="text-2xl font-bold">{me.name}</p></Card>
+        <MacrosCard me={me} />
         <Card className="space-y-3">
           <p className="text-sm text-neutral-400">Ежемесячные замеры · {monLabel(ym(today()))}</p>
           <MeasureForm L={L} onGuide={(db.memos || []).some((x) => x.id === MEASURE_MEMO_ID) ? () => { setMemoFrom("profile"); setMemoOpen(MEASURE_MEMO_ID); setTab("info"); } : null}
@@ -1007,7 +992,7 @@ function Workout({ p, L, W, rx, back, set, ensure, me }) {
   const s = L.sets[e.id] || { weight: "", rpe: 0, ok: false };
   const upd = (patch) => set((d) => { const l = ensure(d); l.sets[e.id] = { ...s, ...patch }; });
   const src = e.url && embed(e.url);
-  const aw = W[exKey(e)]?.hist.at(-1)?.w;
+  const aw = awOn(W, e, p.date);
   const finish = () => { set((d) => { const l = ensure(d); l.done[p.id] = today(); l.wlog ||= []; p.exercises.forEach((x) => { const t = l.sets[x.id]; if (t?.weight) l.wlog.push({ name: x.name.trim().toLowerCase(), w: +t.weight, m: ym(today()) }); if (t?.rpe >= 8) l.hard = true; }); }); back(); };
   return (
     <div className="space-y-4">
@@ -1192,24 +1177,60 @@ function Achievements({ list }) {
 
 const TA = "w-full rounded-2xl bg-neutral-800 px-4 py-3 text-sm text-white placeholder-neutral-500 outline-none focus:ring-2 focus:ring-red-600";
 
-function LibraryTab({ db, set }) {
-  const blank = { id: "", name: "", url: "", comment: "" };
-  const [f, setF] = useState(blank);
-  const save = () => { if (!f.name) return; set((d) => { d.library ||= []; if (f.id) { d.library[d.library.findIndex((x) => x.id === f.id)] = f; } else d.library.push({ ...f, id: uid() }); }); setF(blank); };
+const LGROUPS = [["chest", "Грудь"], ["back", "Спина"], ["legs", "Ноги"], ["shoulders", "Плечи"], ["biceps", "Бицепс"], ["triceps", "Трицепс"], ["other", "Другое"]];
+const libOpts = (lib) => LGROUPS.map(([g, l]) => { const xs = (lib || []).filter((x) => (x.group || "other") === g); return xs.length ? <optgroup key={g} label={l}>{xs.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup> : null; });
+
+function LibPicker({ lib, onPick, label }) {
+  const [g, setG] = useState(null);
+  const groups = LGROUPS.filter(([k]) => (lib || []).some((x) => (x.group || "other") === k));
+  const items = (lib || []).filter((x) => (x.group || "other") === g);
   return (
-    <div className="space-y-4">
-      <H>Библиотека упражнений</H>
-      <Card className="space-y-2">
+    <div className="space-y-2">
+      <p className="text-xs text-neutral-500">{label || "Добавить из библиотеки:"}</p>
+      <div className="flex flex-wrap gap-2">
+        {groups.map(([k, l]) => <button key={k} type="button" onClick={() => setG(g === k ? null : k)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${g === k ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-300"}`}>{l}</button>)}
+      </div>
+      {g && <div className="max-h-56 space-y-1 overflow-y-auto rounded-2xl bg-neutral-900 p-1">
+        {items.map((x) => <button key={x.id} type="button" onClick={() => onPick(x)} className="flex w-full items-center justify-between gap-2 rounded-xl px-3 py-2 text-left text-sm hover:bg-neutral-800"><span>{x.name}</span><Plus size={16} className="shrink-0 text-red-500" /></button>)}
+      </div>}
+    </div>
+  );
+}
+
+function LibraryTab({ db, set }) {
+  const blank = { id: "", name: "", url: "", comment: "", group: "chest" };
+  const [f, setF] = useState(blank), [fl, setFl] = useState("all");
+  const save = () => { if (!f.name) return; set((d) => { d.library ||= []; if (f.id) { d.library[d.library.findIndex((x) => x.id === f.id)] = f; } else d.library.push({ ...f, id: uid() }); }); setF(blank); };
+  const formCard = (
+      <Card className="space-y-2 border border-red-600/40">
+        <select aria-label="Группа мышц" className="w-full rounded-2xl bg-neutral-800 px-4 py-3 text-sm text-neutral-200" value={f.group || "other"} onChange={(e) => setF({ ...f, group: e.target.value })}>{LGROUPS.map(([g, l]) => <option key={g} value={g}>{l}</option>)}</select>
         <Input placeholder="Название упражнения" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         <Input placeholder="Ссылка на видео (YouTube / Vimeo)" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} />
         <textarea rows={3} className={TA} placeholder="Комментарий: техника, подходы, ошибки" value={f.comment} onChange={(e) => setF({ ...f, comment: e.target.value })} />
         <div className="flex gap-2"><Btn onClick={save}>{f.id ? "Сохранить" : "Добавить в библиотеку"}</Btn>{f.id && <Btn red={false} onClick={() => setF(blank)}>Отмена</Btn>}</div>
       </Card>
-      {(db.library || []).map((x) => (
+  );
+  return (
+    <div className="space-y-4">
+      <H>Библиотека упражнений</H>
+      {!f.id && formCard}
+      <div className="flex flex-wrap gap-2">
+        {[["all", "Все", (db.library || []).length], ...LGROUPS.map(([g, l]) => [g, l, (db.library || []).filter((x) => (x.group || "other") === g).length])].filter(([g, , n]) => g === "all" || n > 0 || g !== "other").map(([g, l, n]) => (
+          <button key={g} type="button" onClick={() => setFl(g)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ${fl === g ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>{l} <span className="opacity-60">{n}</span></button>))}
+      </div>
+      {LGROUPS.filter(([g]) => fl === "all" || fl === g).map(([g, l]) => {
+        const xs = (db.library || []).filter((x) => (x.group || "other") === g);
+        if (!xs.length) return null;
+        return (
+          <div key={g} className="space-y-2">
+            <p className="flex items-center gap-2 pt-1 text-sm font-bold text-red-400"><Folder size={16} />{l} <span className="text-xs font-normal text-neutral-500">{xs.length}</span></p>
+            {xs.map((x) => f.id === x.id ? <div key={x.id}>{formCard}</div> : (
         <Card key={x.id} className="flex items-start justify-between gap-3">
           <div><p className="font-semibold">{x.name}</p>{x.comment && <p className="text-sm text-neutral-400">{x.comment}</p>}{x.url && (embed(x.url) ? <p className="text-xs text-red-400">Видео распознано</p> : <p className="text-xs text-amber-400">Ссылка не распознана — проверьте адрес</p>)}</div>
           <div className="flex items-center gap-3"><button onClick={() => setF(x)} className="text-sm text-neutral-300">Изм.</button><button onClick={() => set((d) => { d.library = d.library.filter((y) => y.id !== x.id); })} aria-label="Удалить"><Trash2 size={18} className="text-neutral-500" /></button></div>
         </Card>))}
+          </div>);
+      })}
       <p className="text-xs text-neutral-500">Видео из библиотеки подтягивается в программы автоматически. Название и комментарий в уже созданных программах не меняются.</p>
     </div>
   );
@@ -1637,33 +1658,6 @@ function TierPanel({ set, client }) {
   );
 }
 
-function TechReview({ db, set, client }) {
-  const L = db.logs[client.id] || {}, all = Object.entries(L.checks || {}).filter(([, v]) => v).sort((a, b) => (b[1].ts || 0) - (a[1].ts || 0));
-  const [txt, setTxt] = useState({});
-  const wait = all.filter(([, v]) => v.st === "wait"), done = all.filter(([, v]) => v.st !== "wait").slice(0, 3);
-  const reply = (id) => { const t = (txt[id] || "").trim(); if (!t) return; set((d) => { const c = d.logs[client.id]?.checks?.[id]; if (c) { c.reply = t; c.st = "done"; c.rts = Date.now(); } }); };
-  return (
-    <Card className="space-y-3">
-      <div><p className="flex items-center gap-2 font-semibold"><Video size={16} />Разбор техники {wait.length > 0 && <span className="rounded-full bg-red-600 px-2 py-0.5 text-[11px] text-white">{wait.length}</span>}</p><p className="text-xs text-neutral-500">Клиент отправил видео вам в Telegram и отметил упражнение здесь. Напишите разбор — он покажется в этом упражнении у клиента.</p></div>
-      {wait.length === 0 && <p className="text-sm text-neutral-500">Сейчас никто не ждёт разбора.</p>}
-      {wait.map(([id, v]) => (
-        <div key={id} className="space-y-2 rounded-2xl bg-neutral-800 p-3">
-          <p className="text-sm font-semibold">{v.name} <span className="text-xs font-normal text-neutral-500">· {v.date && dayLong(v.date)}</span></p>
-          {BOT_USERNAME && <p className="text-xs text-neutral-400">{v.got ? "Видео в Telegram: тема «" + client.name + "» в вашей группе. Нажмите «Ответить» на видео и ответьте текстом, голосовым или кружком." : "Клиент нажал «отправить» — видео ещё не пришло в Telegram."}</p>}
-          {!BOT_USERNAME && <div className="flex flex-wrap gap-2 text-xs">
-            {v.link && /^https?:\/\//i.test(v.link) && <a href={v.link} target="_blank" rel="noreferrer" className="rounded-full bg-red-600 px-3 py-1.5 font-semibold text-white">Открыть видео</a>}
-            {L.tgUser && <a href={`https://t.me/${L.tgUser}`} target="_blank" rel="noreferrer" className="rounded-full bg-neutral-700 px-3 py-1.5 text-neutral-100">Открыть чат @{L.tgUser}</a>}
-            {!v.link && !L.tgUser && <span className="text-neutral-500">Клиент не указал ник — найдите его в Telegram по имени «{client.name}»</span>}
-          </div>}
-          <textarea rows={2} value={txt[id] || ""} onChange={(e) => setTxt({ ...txt, [id]: e.target.value })} placeholder={BOT_USERNAME ? "Или ответьте текстом здесь…" : "Что исправить: колени, спина, амплитуда…"} className="w-full rounded-xl bg-neutral-900 px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-red-500" />
-          <Btn onClick={() => reply(id)}>Отправить разбор</Btn>
-        </div>
-      ))}
-      {done.length > 0 && <div className="space-y-1 border-t border-white/10 pt-2"><p className="text-xs text-neutral-500">Последние разборы</p>{done.map(([id, v]) => <p key={id} className="text-xs text-neutral-400"><span className="text-neutral-300">{v.name}:</span> {v.reply}</p>)}</div>}
-    </Card>
-  );
-}
-
 function Upsell({ me, title, text, compact }) {
   const [msg, setMsg] = useState(""), tg = tgOf(me);
   const go = () => {
@@ -1682,7 +1676,7 @@ function Upsell({ me, title, text, compact }) {
 
 function TechCheck({ me, p, e, L, set, ensure }) {
   const c = L.checks?.[e.id], tg = tgOf(me), [msg, setMsg] = useState(""), [nick, setNick] = useState(""), [lnk, setLnk] = useState("");
-  if (tierOf(me) !== "coaching") return <Upsell me={me} compact title="Разбор техники тренером" text="Отправляешь видео — тренер разбирает технику и пишет, что исправить. Доступно в онлайн-ведении." />;
+  if (tierOf(me) !== "coaching") return <Upsell me={me} compact title="Разбор техники тренером" text="Отправляешь видео — тренер разбирает технику и отвечает в Telegram. Доступно в онлайн-ведении." />;
   const send = () => {
     const text = `${me.name} · ${e.name}${scheme(e) ? " · " + scheme(e) : ""} · тренировка ${p.date.split("-").reverse().join(".")} — проверь технику`;
     if (BOT_USERNAME) {
@@ -1698,9 +1692,6 @@ function TechCheck({ me, p, e, L, set, ensure }) {
   };
   return (
     <div className="space-y-2 rounded-2xl bg-neutral-800 p-3">
-      {c?.st === "done" && c.reply && <div><p className="text-xs font-semibold text-red-400">Разбор тренера</p><p className="whitespace-pre-wrap text-sm">{c.reply}</p></div>}
-      {c?.st === "done" && !c.reply && c.via === "tg" && <div><p className="text-xs font-semibold text-red-400">Разбор тренера</p><p className="text-sm">Тренер ответил в Telegram ({{ circle: "видеокружок", voice: "голосовое", video: "видео", photo: "фото" }[c.kind] || "сообщение"}). Откройте чат с ботом.</p>{BOT_USERNAME && <button type="button" onClick={() => openUrl(`https://t.me/${BOT_USERNAME}`)} className="mt-2 rounded-full bg-neutral-700 px-4 py-2 text-sm font-semibold">Открыть чат с ботом</button>}</div>}
-      {c?.st === "wait" && <p className="text-sm text-neutral-300">{c.got ? "Видео получено ✅ Ждёт разбора тренера" : "Видео отправлено — ждёт разбора тренера"}</p>}
       <button type="button" onClick={send} className="flex w-full items-center justify-center gap-2 rounded-full bg-neutral-700 py-2.5 text-sm font-semibold text-neutral-100"><Video size={16} />{c ? "Отправить новое видео тренеру" : "Отправить видео тренеру"}</button>
       {msg && <p className="text-xs text-neutral-400">{msg}</p>}
       {c?.st === "wait" && !BOT_USERNAME && (
@@ -1712,6 +1703,50 @@ function TechCheck({ me, p, e, L, set, ensure }) {
         </div>
       )}
     </div>
+  );
+}
+
+const MACRO_F = [["kcal", "Калории", "ккал"], ["p", "Белки", "г"], ["f", "Жиры", "г"], ["c", "Углеводы", "г"]];
+const macrosOf = (c) => { const m = c?.macros || {}; return Object.fromEntries(MACRO_F.map(([k]) => [k, Number(m[k]) > 0 ? Number(m[k]) : 0])); };
+
+function MacrosCard({ me }) {
+  const m = macrosOf(me);
+  if (!m.kcal && !m.p && !m.f && !m.c) return <Card><p className="font-semibold">Питание (КБЖУ)</p><p className="text-sm text-neutral-500">Тренер скоро добавит твою норму калорий, белков, жиров и углеводов.</p></Card>;
+  return (
+    <Card className="space-y-3">
+      <p className="font-semibold">Питание (КБЖУ) на день</p>
+      <div className="grid grid-cols-2 gap-3">
+        {MACRO_F.filter(([k]) => m[k]).map(([k, l, u]) => (
+          <div key={k} className="rounded-2xl bg-neutral-800 p-3"><p className="text-xs text-neutral-500">{l}</p><p className="text-xl font-bold">{m[k]} <span className="text-xs text-neutral-500">{u}</span></p></div>
+        ))}
+      </div>
+    </Card>
+  );
+}
+
+function MacrosPanel({ set, client }) {
+  const init = () => Object.fromEntries(MACRO_F.map(([k]) => [k, macrosOf(client)[k] ? String(macrosOf(client)[k]) : ""]));
+  const [f, setF] = useState(init), [saved, setSaved] = useState(false);
+  const num = (v) => { const n = parseFloat(String(v).replace(",", ".")); return n > 0 ? Math.round(n) : 0; };
+  const est = num(f.p) * 4 + num(f.c) * 4 + num(f.f) * 9;
+  const save = () => {
+    const m = Object.fromEntries(MACRO_F.map(([k]) => [k, num(f[k])]));
+    set((d) => { const c = d.clients.find((y) => y.id === client.id); c.macros = m; if (m.kcal) { c.goals = { ...(c.goals || {}) }; c.goals.cal = { on: c.goals.cal?.on ?? true, goal: m.kcal }; } });
+    setSaved(true);
+  };
+  return (
+    <Card className="space-y-3">
+      <div><p className="font-semibold">Питание: КБЖУ клиента</p><p className="text-xs text-neutral-500">Клиент увидит норму в профиле. Калории также становятся целью привычки «Калории».</p></div>
+      <div className="grid grid-cols-2 gap-3">
+        {MACRO_F.map(([k, l, u]) => (
+          <label key={k} className="space-y-1 text-xs text-neutral-500">{l}, {u}
+            <input type="number" inputMode="decimal" min="0" value={f[k]} onChange={(e) => { setSaved(false); setF({ ...f, [k]: e.target.value }); }} className="w-full rounded-xl bg-neutral-800 px-3 py-2 text-base text-white outline-none focus:ring-1 focus:ring-red-500" />
+          </label>
+        ))}
+      </div>
+      {est > 0 && <p className="text-xs text-neutral-500">По Б/Ж/У выходит около {est} ккал{num(f.kcal) ? ` (задано ${num(f.kcal)})` : ""}.</p>}
+      <Btn onClick={save}>{saved ? "Сохранено ✓" : "Сохранить"}</Btn>
+    </Card>
   );
 }
 
@@ -1802,77 +1837,93 @@ function ClientCalendar({ db, set, client }) {
   );
 }
 
-function WeightsPanel({ db, set, client }) {
-  const [vals, setVals] = useState({}), [asg, setAsg] = useState(false), [all, setAll] = useState(false), [openD, setOpenD] = useState(null);
-  const L = db.logs[client.id] || {}, W = db.weights?.[client.id] || {};
+function ExtendPanel({ db, set, client }) {
+  const [n, setN] = useState("12"), [msg, setMsg] = useState("");
+  const L = db.logs[client.id] || {};
   const mine = db.plans.filter((p) => p.clientId === client.id).sort((a, b) => a.date.localeCompare(b.date));
-  const ex = {}; mine.forEach((p) => p.exercises.forEach((e) => { ex[exKey(e)] = e; }));
-  const keys = Object.keys(ex);
-  if (!keys.length) return null;
-  // вес, назначенный на дату тренировки: последнее назначение не позже этого дня
-  const assignedOn = (k, date) => { let r = null; (W[k]?.hist || []).forEach((h) => { if (h.date <= date) r = h.w; }); return r; };
-  const sessions = (k, i, hist) => { const st = hist[i].date, en = hist[i + 1]?.date; return mine.filter((p) => p.exercises.some((x) => exKey(x) === k)).filter((p) => { const dd = L.done?.[p.id]; return dd && dd >= st && (!en || dd < en); }).length; };
-  const rpeAvg = (p) => { const r = p.exercises.map((x) => +(L.sets?.[x.id]?.rpe || 0)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
-  const days = mine.filter((p) => p.date <= today()).reverse(), shown = all ? days : days.slice(0, 6);
-  const op = openD === null ? days[0]?.id : openD;
-  const GR = "grid grid-cols-[1fr_3.5rem_3.25rem_2.5rem] items-center gap-x-1.5";
+  const left = mine.filter((p) => !L.done?.[p.id] && p.date >= today()).length;
+  const cnt = Math.max(0, Math.min(60, Math.round(+n) || 0));
+  // шаблон продления: неделя с наибольшим числом тренировок среди последних трёх (из более поздних)
+  const monOf = (d) => { const x = new Date(d + "T00:00:00"); return shift(d, -((x.getDay() + 6) % 7)); };
+  const weeks = {}; mine.forEach((p) => { (weeks[monOf(p.date)] ||= []).push(p); });
+  const recent = Object.keys(weeks).sort().slice(-3);
+  const best = recent.reduce((b, w) => (!b || weeks[w].length >= weeks[b].length ? w : b), null);
+  const pat = best ? weeks[best] : [];
+  const run = () => {
+    if (!cnt || !pat.length) return;
+    const byDow = {}; pat.forEach((p) => { byDow[new Date(p.date + "T00:00:00").getDay()] = p; });
+    const last = mine.at(-1).date, made = [];
+    for (let i = 1; made.length < cnt && i < 800; i++) { const dt = shift(last, i), p = byDow[new Date(dt + "T00:00:00").getDay()]; if (p) made.push({ id: uid(), clientId: client.id, date: dt, title: p.title, exercises: p.exercises.map((e) => ({ ...e, id: uid() })) }); }
+    set((d) => { d.plans.push(...made); });
+    setMsg(`Добавлено ${made.length} трен. · до ${dayLong(made.at(-1).date)}. Веса продолжаются с последних назначенных.`);
+  };
   return (
     <Card className="space-y-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="font-semibold">Рабочие веса и прогресс</p>
-        <button type="button" onClick={() => setAsg(!asg)} className="rounded-full bg-neutral-800 px-3 py-1.5 text-xs text-neutral-200">{asg ? "Скрыть" : "Назначить вес"}</button>
+      <div><p className="font-semibold">Продлить программу</p><p className="text-xs text-neutral-500">Осталось тренировок: {left}{mine.length ? ` · последняя ${dateRu(mine.at(-1).date)}` : ""}. Новые тренировки продолжают расписание после последней: те же дни недели и упражнения, что в самой полной из последних недель.</p></div>
+      {!pat.length ? <p className="text-sm text-neutral-500">У клиента пока нет программы: сначала создайте её в «Конструкторе».</p> : (
+        <div className="flex items-center gap-2">
+          <span className="text-sm text-neutral-400">Ещё</span>
+          <input type="number" inputMode="numeric" min="1" max="60" value={n} onChange={(e) => { setMsg(""); setN(e.target.value); }} aria-label="Сколько тренировок добавить" className="w-20 rounded-xl bg-neutral-800 px-3 py-2 text-center text-base font-semibold text-white outline-none focus:ring-1 focus:ring-red-500" />
+          <span className="text-sm text-neutral-400">трен.</span>
+          <Btn onClick={run} className="ml-auto">Продлить</Btn>
+        </div>)}
+      {msg && <p className="text-xs text-red-400">{msg}</p>}
+    </Card>
+  );
+}
+
+function WeightsPanel({ db, set, client }) {
+  const [slotSel, setSlotSel] = useState(1), [dateSel, setDateSel] = useState({}), [vals, setVals] = useState({});
+  const L = db.logs[client.id] || {}, W = db.weights?.[client.id] || {};
+  const mine = db.plans.filter((p) => p.clientId === client.id).sort((a, b) => a.date.localeCompare(b.date));
+  if (!mine.some((p) => p.exercises.length)) return null;
+  const rpeAvg = (p) => { const r = p.exercises.map((x) => +(L.sets?.[x.id]?.rpe || 0)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
+  // «Тренировка N» = N-я по порядку тренировка недели (пн–вс), как у клиента
+  const monOf = (d) => { const x = new Date(d + "T00:00:00"); return shift(d, -((x.getDay() + 6) % 7)); };
+  const slotOf = {}, byWeek = {};
+  mine.forEach((p) => { const w = monOf(p.date); byWeek[w] = (byWeek[w] || 0) + 1; slotOf[p.id] = byWeek[w]; });
+  const slots = [...new Set(Object.values(slotOf))].sort((a, b) => a - b);
+  const slot = slots.includes(slotSel) ? slotSel : slots[0];
+  const inSlot = mine.filter((p) => slotOf[p.id] === slot);
+  const curP = inSlot.find((p) => p.id === dateSel[slot]) || [...inSlot].reverse().find((p) => p.date <= today()) || inSlot[0];
+  const GR = "grid grid-cols-[1fr_4.25rem_3.25rem_2.25rem] items-center gap-x-1.5";
+  // сделанный вес этого упражнения на предыдущей по дате тренировке
+  const prevDone = (p, x) => { for (let i = mine.indexOf(p) - 1; i >= 0; i--) { const y = mine[i].exercises.find((z) => exKey(z) === exKey(x)); const w = y && mnum(L.sets?.[y.id]?.weight); if (w != null) return w; } return null; };
+  const saveW = (p, x) => { const v = vals[x.id + p.id]; if (v == null || String(v).trim() === "") return; const n = parseFloat(String(v).replace(",", ".")); if (!(n > 0)) return; if (n !== awOn(W, x, p.date)) set((d) => { assignAt(d, client.id, x, n, p.date); }); setVals((o) => { const q = { ...o }; delete q[x.id + p.id]; return q; }); };
+  return (
+    <Card className="space-y-3">
+      <div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">Выбери тренировку и дату. В колонке «План» впиши вес на эту дату: он действует и на следующие тренировки, пока не поменяешь, а прошлые не меняются.</p></div>
+      <div className="flex gap-2">
+        {slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>Тренировка {n}</button>)}
       </div>
-      {asg && (
-        <div className="space-y-2 rounded-2xl border border-white/5 p-3">
-          <p className="text-xs text-neutral-500">Новый вес действует со дня назначения и попадает в историю.</p>
-          {keys.map((k) => {
-            const cur = (W[k]?.hist || []).at(-1)?.w;
-            return (
-              <div key={k} className="flex items-center gap-2">
-                <div className="min-w-0 flex-1"><p className="truncate text-sm font-medium">{ex[k].name}</p><p className="text-xs text-red-400">{cur != null ? `${nf(cur)} кг` : "не назначен"}</p></div>
-                <InputS className="!w-20 shrink-0" type="number" step="0.5" inputMode="decimal" placeholder="кг" value={vals[k] ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} />
-                <Btn className="shrink-0 !px-3 !py-2" onClick={() => { if (!vals[k]) return; set((d) => { assign(d, client.id, ex[k], vals[k]); }); setVals({ ...vals, [k]: "" }); }}>ОК</Btn>
-              </div>);
-          })}
-          <details className="pt-1">
-            <summary className="cursor-pointer text-xs text-neutral-400">История назначений</summary>
-            {keys.filter((k) => (W[k]?.hist || []).length).map((k) => (
-              <div key={k} className="mt-2 text-xs">
-                <p className="font-medium text-neutral-200">{ex[k].name}</p>
-                {W[k].hist.map((h, i) => <div key={i} className="flex justify-between text-neutral-400"><span>{h.date}</span><span className="font-semibold text-white">{nf(h.w)} кг</span><span>{sessions(k, i, W[k].hist)} трен.</span></div>)}
-              </div>))}
-          </details>
-        </div>
-      )}
-      <p className="text-xs text-neutral-500">По дням тренировок: что назначено, какой вес сделал клиент и какую сложность отметил.</p>
-      {!days.length && <p className="text-sm text-neutral-500">Прошедших тренировок пока нет.</p>}
-      {shown.map((p) => {
-        const st = L.done?.[p.id] ? "done" : isMissed(p, L) ? "miss" : "none", avg = rpeAvg(p), isOpen = op === p.id;
+      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
+        {inSlot.map((p) => {
+          const sel = curP?.id === p.id, dn = !!L.done?.[p.id], ms = isMissed(p, L);
+          return <button key={p.id} type="button" onClick={() => setDateSel({ ...dateSel, [slot]: p.id })} className={`shrink-0 rounded-2xl px-3 py-2 text-center text-xs ${sel ? "bg-white text-black" : "bg-neutral-800 text-neutral-300"}`}><span className="block font-semibold">{dateRu(p.date)}</span><span className={`block ${sel ? "text-neutral-600" : dn ? "text-red-400" : ms ? "text-red-400/70" : "text-neutral-500"}`}>{dn ? "выполнена" : ms ? "пропущена" : p.date > today() ? "впереди" : "не отмечена"}</span></button>;
+        })}
+      </div>
+      {curP && (() => {
+        const p = curP, avg = rpeAvg(p);
         return (
-          <div key={p.id} className="rounded-2xl bg-neutral-800">
-            <button type="button" onClick={() => setOpenD(isOpen ? "" : p.id)} className="flex w-full items-center gap-3 p-3 text-left">
-              <ChevronRight size={16} className={`shrink-0 text-neutral-500 transition ${isOpen ? "rotate-90" : ""}`} />
-              <div className="min-w-0 flex-1"><p className="truncate font-semibold">{p.title}</p><p className="text-xs text-neutral-500">{dateRu(p.date)}{avg != null && ` · сложность ср. ${nf(avg)}/10`}</p></div>
-              <span className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] ${st === "done" ? "bg-red-600 text-white" : st === "miss" ? "border border-red-600/60 text-red-400" : "bg-neutral-700 text-neutral-400"}`}>{st === "done" ? "Выполнена" : st === "miss" ? "Пропущена" : "Не отмечена"}</span>
-            </button>
-            {isOpen && (
-              <div className="px-3 pb-3">
-                <div className={`${GR} pb-1 text-[10px] text-neutral-500`}><span>Упражнение</span><span className="text-right">Назначено</span><span className="text-right">Сделал</span><span className="text-right">Сложн.</span></div>
-                {p.exercises.map((x) => {
-                  const s = L.sets?.[x.id] || {}, as = assignedOn(exKey(x), p.date), dw = mnum(s.weight);
-                  return (
-                    <div key={x.id} className={`${GR} border-t border-white/5 py-2 text-sm`}>
-                      <span className="flex min-w-0 items-center gap-1.5"><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.ok ? "bg-red-600" : "bg-neutral-600"}`} /><span className="break-words">{x.name}</span></span>
-                      <span className="text-right text-neutral-300">{as != null ? nf(as) : "—"}</span>
-                      <span className="text-right font-semibold text-white">{dw != null ? <>{as != null && dw > as ? "▲ " : as != null && dw < as ? "▼ " : ""}{nf(dw)}</> : "—"}</span>
-                      <span className="text-right text-neutral-300">{s.rpe ? s.rpe : "—"}</span>
-                    </div>);
-                })}
-                <p className="pt-2 text-[11px] text-neutral-500">Вес в кг, сложность 1–10. Красная точка — клиент отметил упражнение выполненным. ▲ / ▼ — сделал больше / меньше назначенного.</p>
-              </div>)}
+          <div className="rounded-2xl bg-neutral-800 p-3">
+            <p className="font-semibold">{p.title}</p><p className="pb-2 text-xs text-neutral-500">{dayLong(p.date)}{avg != null && ` · сложность ср. ${nf(avg)}/10`}</p>
+            <div className={`${GR} pb-1 text-[10px] text-neutral-500`}><span>Упражнение</span><span className="text-center">План, кг</span><span className="text-right">Сделал</span><span className="text-right">Сложн.</span></div>
+            {p.exercises.map((x) => {
+              const s = L.sets?.[x.id] || {}, as = awOn(W, x, p.date), dw = mnum(s.weight), pv = dw != null ? prevDone(p, x) : null, k = x.id + p.id;
+              return (
+                <div key={x.id} className="border-t border-white/5 py-2 text-sm">
+                  <div className={GR}>
+                    <span className="flex min-w-0 items-center gap-1.5"><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.ok ? "bg-red-600" : "bg-neutral-600"}`} /><span className="break-words">{x.name}</span></span>
+                    <input type="number" inputMode="decimal" step="0.5" min="0" aria-label={`План на ${dateRu(p.date)}: ${x.name}`} placeholder="—" value={vals[k] ?? (as != null ? String(as) : "")} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} onBlur={() => saveW(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className="w-full rounded-lg bg-neutral-900 px-1.5 py-1.5 text-center text-sm font-semibold text-white outline-none focus:ring-1 focus:ring-red-500" />
+                    <span className="text-right font-semibold text-white">{dw != null ? <>{as != null && dw > as ? "▲ " : as != null && dw < as ? "▼ " : ""}{nf(dw)}</> : "—"}</span>
+                    <span className="text-right text-neutral-300">{s.rpe ? s.rpe : "—"}</span>
+                  </div>
+                  {dw != null && (as != null || pv != null) && <p className="pl-3 pt-0.5 text-[11px] text-neutral-500">{as != null && <>к плану: <span className={dw > as ? "text-red-400" : "text-neutral-300"}>{dw - as > 0 ? "+" : ""}{nf(dw - as)} кг</span></>}{as != null && pv != null && " · "}{pv != null && <>к прошлой: <span className={dw > pv ? "text-red-400" : "text-neutral-300"}>{dw - pv > 0 ? "+" : ""}{nf(dw - pv)} кг</span></>}</p>}
+                </div>);
+            })}
+            <p className="pt-2 text-[11px] text-neutral-500">«План» — вес, который назначил ты (меняется прямо в клетке). «Сделал» — вес клиента, ▲/▼ относительно плана. Сложность 1–10. Красная точка — упражнение отмечено выполненным.</p>
           </div>);
-      })}
-      {days.length > 6 && <button type="button" onClick={() => setAll(!all)} className="text-sm text-red-500 underline underline-offset-4">{all ? "Свернуть" : `Показать все (${days.length})`}</button>}
+      })()}
     </Card>
   );
 }
