@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
-import { Lock, Video, Folder, Home, Dumbbell, User, Plus, Check, Flame, Droplets, Moon, BookOpen, Library, Power, ListChecks, Link2, Paperclip, Undo2, Redo2, Highlighter, Footprints, Play, ChevronLeft, Users, ClipboardList, Trash2, Calendar, ChevronRight } from "lucide-react";
+import { Lock, Video, Folder, ChevronDown, Home, Dumbbell, User, Plus, Check, Flame, Droplets, Moon, BookOpen, Library, Power, ListChecks, Link2, Paperclip, Undo2, Redo2, Highlighter, Footprints, Play, ChevronLeft, Users, ClipboardList, Trash2, Calendar, ChevronRight } from "lucide-react";
 import { CLOUD, hasAuth, signIn, signOut, trainerPoll, trainerInit, trainerSave, trainerLogsPatch, clientGet, clientPatch, diff, mergePatch, secret } from "./cloud.js";
 
 const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -51,9 +51,9 @@ const nf = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
 const mnum = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
 const delta = (a, b, u) => { const d = Math.round((a - b) * 10) / 10; return d === 0 ? "без изменений" : `${d > 0 ? "+" : "−"}${nf(Math.abs(d))} ${u}`; };
 // «3×10 · 40 кг» из структурных полей упражнения (подходы, повторы, вес)
-const scheme = (e, w) => [e.sets && e.reps ? `${e.sets}×${e.reps}` : e.reps ? `${e.reps} повт.` : e.sets ? `${e.sets} подх.` : "", w != null && w !== "" ? `${w} кг` : ""].filter(Boolean).join(" · ");
-const MEASURE_FIELDS = [["height", "Рост", "см"], ["weight", "Вес", "кг"], ["neck", "Шея", "см"], ["shoulders", "Плечи", "см"], ["chest", "Грудь", "см"], ["arm", "Рука", "см"], ["waist", "Талия", "см"], ["hips", "Бёдра", "см"], ["thigh", "Нога", "см"], ["calf", "Икра", "см"]];
-const MEASURE_MEMO_ID = "how-to-measure"; // памятка, на которую ведёт ссылка «Как делать замеры?»
+const scheme = (e, w) => [e.rp ? `${e.rp} повт.` : e.sets && e.reps ? `${e.sets}×${e.reps}` : e.reps ? `${e.reps} повт.` : e.sets ? `${e.sets} подх.` : "", w != null && w !== "" ? `${w} кг` : ""].filter(Boolean).join(" · ");
+const MEASURE_FIELDS = [["height", "Рост", "см"], ["weight", "Вес", "кг"], ["neck", "Шея", "см"], ["shoulders", "Плечи", "см"], ["chest", "Грудь", "см"], ["arm", "Рука", "см"], ["waist", "Талия", "см"], ["hips", "Бёдра", "см"], ["thigh", "Нога", "см"], ["calf", "Икра", "см"], ["muscle", "Мышечная масса (InBody)", "кг"], ["fat", "Жир (InBody)", "%"]];
+const MEASURE_MEMO_ID = "track-progress"; // памятка, на которую ведёт ссылка «Как делать замеры?»
 
 // Стартовые шаблоны программ — ЗАГОТОВКИ, замените на свои (можно менять, удалять и сохранять свои из конструктора).
 // Дни: 1 = Пн … 6 = Сб, 0 = Вс. Упражнение: [название, комментарий]. Названия попадают в библиотеку упражнений — добавьте им видео один раз.
@@ -77,328 +77,18 @@ const TPL_SEED = [
 ];
 
 // Статьи-памятки (автор — тренер). Разметка: ## заголовок, ### подзаголовок, - список, > цитата, --- линия, **жирный**, [текст](ссылка), ![](картинка)
-const ARTICLES = [
-  { id: "art1", title: "Методичка по питанию", link: "", body: `![](https://imgproxy.gamma.app/resize/quality:80/resizing_type:fit/width:2000/https://cdn.gamma.app/itqnwdu9seijbm3/e7b80c4fd02a470fab63cbb59a215d06/original/KIM09425-redakt.jpg)
-**Нет плохой еды и нет «плохих» нутриентов.**
-Углеводы, жиры и белки не бывают «вредными» сами по себе — важно количество и контекст.
-Не нужно демонизировать продукты.
-Нужно менять пищевые привычки, а не полностью запрещать себе еду.
----
-## Блок 1. Понимание питания и управление телом
-### Еда и её роль в жизни человека
-Еда — это необходимое условие для жизни. Любой человек должен регулярно питаться, а в идеале — ещё и вкусно. Организм постоянно нуждается в энергии, и без еды он не может нормально функционировать.
-### Распространённые мифы о питании
-Большинство людей уверены, что:
-- нужно меньше есть
-- мучное нельзя
-- сладкое запрещено
-- на ночь есть нельзя
-- от жиров толстеют
-- фастфуд нельзя
-- читмил нужен раз в неделю
-- воду во время еды нельзя
-- белки и углеводы нельзя вместе
-- сахар категорически нельзя
-- жареное нельзя
-Эти установки формируют страх еды и мешают выстроить здоровые отношения с питанием.
-### Неосознанное питание
-Люди часто питаются неосознанно:
-- постоянно перекусывают,
-- забывают есть,
-- или наоборот — едят слишком много.
-При этом калории от этого никуда не деваются, даже если человек не замечает, сколько он съел.
-### Осознанное питание
-Осознанное питание — это не магия и не диета.
-**Есть можно всё, но не в любых количествах.**
-Если нет контроля — тренировки и усилия могут не дать результата.
----
-### Почему «похудеть быстро» не работает
-Можно попробовать похудеть импульсивно, не вникая в процесс. Но такого подхода хватает ненадолго. Он не формирует долгосрочные отношения с телом.
-Чтобы не просто похудеть, а похудеть навсегда, необходимо менять пищевые привычки.
-## Привычки и социальное влияние
-![](https://imgproxy.gamma.app/resize/quality:80/resizing_type:fit/width:2000/https://cdn.gamma.app/itqnwdu9seijbm3/df60a2a1efaa4c28af4fd70eeaeec463/original/KIM09412-redakt.jpg)
-### Привычки и регуляция веса
-Привычки играют ключевую роль в регуляции веса. Многие из них мы даже не осознаём:
-- семейные застолья,
-- встречи с друзьями,
-- перекусы на работе.
-Часто определённые места, действия и ситуации автоматически ассоциируются с едой.
-### Социальное влияние и осознанный выбор
-Важно задавать себе вопросы:
-- Я действительно хочу эту еду?
-- Или ем за компанию?
-- Это голод или привычка?
-Сознательный выбор — это умение замечать свои привычки и управлять ими.
-## Стресс и вес
-Стресс — это естественная реакция организма. Если стресс затягивается на дни, недели или месяцы, он становится губительным:
-- у одних усиливается аппетит,
-- у других он пропадает,
-- снижается продуктивность,
-- появляется переедание.
-**Стресс негативно влияет на качество жизни.**
-### Что на самом деле влияет на вес
-Часто люди думают, что всему виной гормональный сбой, отёки, стресс.
-> **На самом деле вес напрямую зависит от того, сколько вы едите и сколько тратите.** А количество еды определяется привычками.
-## Энергобаланс и колебания веса
-Энергобаланс — это соотношение потребляемой и расходуемой энергии.
-- Энергии поступает больше — вес растёт
-- Энергии поступает меньше — вес снижается
-### Колебания веса
-Колебания веса ±2 кг в неделю — это:
-- вода
-- соль
-- гликоген
-- объём пищи
-- стресс
-- цикл
-Стресс задерживает воду из-за кортизола. Никогда человек не может набрать 2 кг жира за один день.
----
-## Блок 2. Основы питания и энергии
-### Калория и энергия
-Калория — это единица измерения энергии. **Энергия — это топливо, а топливо — это еда.**
-### БЖУ как основа питания
-БЖУ — это органические молекулы, состоящие из атомов. Химические связи между атомами и есть та энергия, которую улавливает организм.
-### Калорийность макронутриентов
-- Углеводы — 4 ккал на 1 грамм
-- Белки — 4 ккал на 1 грамм
-- Жиры — 9 ккал на 1 грамм
-### Макронутриенты и энергия клетки
-- **Белки** состоят из цепочек аминокислот. Они необходимы для восстановления, роста и поддержания тканей организма.
-- **Углеводы** состоят из простых сахаров (глюкоза, фруктоза и др.). Это основной источник энергии для организма.
-- **Жиры** — это длинные молекулы жирных кислот, соединённые глицерином. Они необходимы для гормональной системы и здоровья.
-### АТФ — энергия клетки
-АТФ (аденозинтрифосфат) — универсальная форма энергии, которую организм использует для всех процессов.
-### Термический эффект пищи
-Часть энергии тратится на переваривание еды. **Это около 10% суточных энергозатрат.**
-### Калорийная плотность и насыщение
-На сытость влияет:
-- объём пищи,
-- клетчатка,
-- белок.
-Использование объёмных продуктов (овощи) помогает контролировать аппетит.
-### Сытные группы продуктов
-3 основные группы: **белки, углеводы, овощи (клетчатка).** Жиры также важны и не должны исключаться.
----
-## Блок 3. Практика и система питания
-### Зачем считать калории
-Для похудения первостепенную роль играют калории.
-> **Можно похудеть даже на пиве и мороженом, если укладываться в норму калорий.**
-### Подсчёт как инструмент контроля
-Подсчёт калорий — это чёткий контроль питания. **Главное условие — комфорт, а не жёсткость.**
-### Что нужно для подсчёта
-- электронные весы
-- приложение
-- учёт всего, что едите и пьёте
-- сканирование штрих-кодов
-- использование карт калорийности в заведениях
-### Распределение расхода энергии
-- **70%** — базовые потребности организма (энергия для существования)
-- **15%** — повседневная активность (шаги, разговоры, жестикуляция)
-- **10%** — термический эффект пищи (сколько нужно калорий, чтобы переварить пищу)
-- **5%** — тренировки
-### Расчёт нормы калорий
-Используется формула Харриса–Бенедикта для расчёта базовых потребностей.
-Для женщин:
-**BMR = 447,593 + (9,247 × вес в кг) + (3,098 × рост в см) − (4,330 × возраст в годах)**
-Для мужчин:
-**BMR = 88,362 + (13,397 × вес в кг) + (4,799 × рост в см) − (5,677 × возраст в годах)**
-### Основные правила подсчёта
-- учитывать всё
-- взвешивать в сыром виде
-- планировать рацион
-- восполнять норму белка
-- соблюдать норму овощей
-- снижать частоту общепита
-### Приложения для подсчёта
-- **Yazio**
-- **FatSecret**
-### Типичные ошибки
-- не учитывают масло, соусы, напитки,
-- записывают «примерно»,
-- не учитывают мелкие перекусы.
-### Метод тарелки
-- **3 приёма пищи** (ваш КБЖУ, поделённый на 3 приёма пищи)
-- половина тарелки — овощи,
-- соблюдение пропорций,
-- еда медленно,
-- допускаются отклонения в 10% случаев.
-### Продуктовая корзина по принципу 5–4–3–2–1
-Простой и рабочий ориентир:
-- **5 овощей и фруктов** — помидоры, шпинат, морковь, яблоки, бананы и т.д.
-- **4 источника белка** — куриная грудка, яйца, говядина, рыба (тунец), творог и т.д.
-- **3 источника сложных углеводов** — рис, макароны, картофель, гречка и т.д.
-- **2 источника жиров** — оливковое масло, сливочное масло, авокадо и т.д.
-- **1 любимое лакомство** — тёмный шоколад или небольшой десерт, без чувства вины.
-### Структура питания и дневник
-- 3 основных приёма пищи,
-- до 3 перекусов,
-- сбалансированная тарелка,
-- еда для души после основного приёма,
-- анализ ошибок и ощущений.
----
-## Итог
-**Питание — это не запреты, а система.**
-Цель — не идеальный рацион, а устойчивые отношения с едой и телом.` },
-  { id: "art2", title: "Методичка продуктов", link: "", body: `Чтобы питание было простым и понятным, важно понимать, из чего состоит еда. Все продукты состоят из белков, жиров и углеводов — и каждый из этих нутриентов нужен организму.
-## Зачем знать продукты по БЖУ
-- **Белки** помогают сохранять и строить мышцы
-- **Жиры** поддерживают гормоны и общее здоровье
-- **Углеводы** дают энергию для жизни и тренировок
-Проблемы с весом чаще всего появляются не из-за конкретных продуктов, а из-за их количества и несбалансированного рациона.
-### Что даёт понимание БЖУ
-Когда ты знаешь, какие продукты относятся к белкам, жирам и углеводам:
-- легче составлять приёмы пищи
-- проще контролировать вес
-- уходит страх перед едой
-- питание становится осознанным, а не хаотичным
-Ты начинаешь понимать, чего не хватает в рационе, а не просто «есть меньше».
-### Важно помнить
-Нет плохой еды. Нет плохих углеводов, жиров или белков. Важно количество и регулярность, а не полный запрет продуктов.
-**Можно есть всё — но не в любых объёмах.**
----
-### Зачем нужен этот список
-- быстро ориентироваться при выборе еды
-- составлять сбалансированные тарелки
-- не усложнять питание
-- постепенно прийти к подсчёту калорий, если будет такая цель
-Это база, с которой начинается нормальное, адекватное питание.
-## 1. Белки
-### Мясо и птица
-- Куриная грудка
-- Говядина
-- Говяжий фарш
-- Спам (из курицы)
-- Ветчина из свинины
-- Куриные сосиски
-- Готовые куриные грудки
-### Рыба и морепродукты
-- Лосось
-- Креветки
-- Кальмар
-- Консервированный тунец
-### Яйца и молочные
-- Яйца
-- Молоко
-- Йогурт
-- Сыр
-### Растительные источники
-- Тофу
-- Чечевица
-- Нут
-## 2. Углеводы
-### Крупы и зерновые
-- Белый рис
-- Овсянка
-- Гречка
-### Хлеб и мучные
-- Цельнозерновой хлеб
-- Цельнозерновые тортильи
-- Макароны / спагетти твёрдых сортов
-### Корнеплоды
-- Картофель
-### Фрукты
-- Банан
-- Яблоко
-- Мандарин
-- Груша
-- и т.д.
-## 3. Жиры
-### Растительные
-- Кунжутное масло
-- Масло авокадо
-- Оливковое масло
-- Авокадо
-### Орехи и семена
-- Арахис
-- Миндаль
-### Животные жиры
-- Сыр
-- Сливочное масло
-### Жирная рыба
-- Лосось
-- Скумбрия
-## 4. Клетчатка
-### Овощи
-- Пекинская капуста
-- Обычная капуста
-- Шпинат
-- Кимчи
-- Огурец
-- Помидор
-- Морковь
-- Лук
-- Семена чиа
-- Стручки гороха
-- Брокколи
-- Грибы (эноки, шиитаке, шампиньоны)
-## Добавки и другое
-- **Весы** — для точного контроля порций
-- **Протеин** — дополнительный источник белка
-- **Креатин** — для улучшения тренировок
-- **EAA (аминокислоты)** — незаменимые аминокислоты
-- **Комбуча (чайный гриб)** — полезный напиток
-- **Дозатор для масла** — для контроля количества жиров
----
-## Полезные ссылки
-### Белки
-- [Куриная грудка](https://link.coupang.com/a/dfvGvF)
-- [Спам (из курицы)](https://link.coupang.com/a/dfvpJe)
-- [Куриные сосиски](https://link.coupang.com/a/dfv5pV)
-- [Готовые куриные грудки](https://link.coupang.com/a/dfv7ia)
-- [Йогурт](https://link.coupang.com/a/dfvAlM)
-### Углеводы
-- Белый рис — [ссылка](https://link.coupang.com/a/dfvCeo)
-- Овсянка — [ссылка](https://link.coupang.com/a/dfvBeX)
-- Гречка — [ссылка](https://link.coupang.com/a/dfvFac)
-- Цельнозерновой хлеб — [ссылка](https://link.coupang.com/a/dfv1Qd)
-- Цельнозерновые тортильи — [ссылка](https://link.coupang.com/a/dfvZQL)
-- Макароны / спагетти твёрдых сортов — [вариант 1](https://link.coupang.com/a/dfwkSN), [вариант 2](https://link.coupang.com/a/dfwl6p), [вариант 3](https://link.coupang.com/a/dfwm5D)
-- Картофель — [ссылка](https://link.coupang.com/a/dfvm3E)
-### Жиры
-- Авокадо — [ссылка](https://link.coupang.com/a/dfvT1Y)
-- Сыр — [ссылка](https://link.coupang.com/a/dfwiJO)
-### Клетчатка
-- Семена чиа — [ссылка](https://link.coupang.com/a/dfweHR)
-- Стручки гороха — [ссылка](https://link.coupang.com/a/dfwaky)
-- Брокколи — [ссылка](https://link.coupang.com/a/dfvubF)
-### Добавки и другое
-- Весы — [ссылка](https://link.coupang.com/a/cndWaL)
-- Протеин — [ссылка](https://link.coupang.com/a/dfvJGG)
-- Креатин — [ссылка](https://link.coupang.com/a/dfvLJC)
-- EAA (аминокислоты) — [ссылка](https://link.coupang.com/a/dfvQs4)
-- Комбуча (чайный гриб) — [ссылка](https://link.coupang.com/a/dfvRZd)
-- Дозатор для масла — [ссылка](https://link.coupang.com/a/dfvPpp)` },
-  { id: MEASURE_MEMO_ID, title: "Как делать замеры", link: "", body: `Замеры нужны, чтобы видеть реальный прогресс. Вес на весах — это не вся картина, а обхваты показывают, как на самом деле меняется тело.
-## Правила для всех замеров
-- Делай замеры раз в месяц, в один и тот же день и в одно и то же время.
-- Лучше утром, после туалета, до еды и до тренировки.
-- Используй мягкую сантиметровую ленту, не металлическую.
-- Лента лежит ровно, параллельно полу, плотно прилегает, но не врезается в кожу.
-- Стой расслабленно, не втягивай живот. Замеряй на спокойном выдохе.
-- Каждый замер делай дважды. Если цифры отличаются, возьми среднее.
-> Главное — одинаковые условия каждый месяц. Тогда цифры можно честно сравнивать.
-## Вес
-Взвешивайся утром после туалета, до еды, без одежды, на одних и тех же весах.
-## Как измерять
-### Шея
-Чуть ниже кадыка. Смотри прямо, плечи опущены.
-### Плечи
-Вокруг самой широкой части плеч, по выступающим точкам дельт. Руки опущены вдоль тела.
-### Грудь
-На уровне сосков. Лента идёт ровно по спине под лопатками.
-### Рука
-Расслабленная рука вдоль тела, середина между плечом и локтем. Всегда измеряй одну и ту же руку.
-### Талия
-Самое узкое место между нижним ребром и тазовой костью, обычно на уровне пупка или чуть выше.
-### Бёдра
-Вокруг самой широкой части ягодиц, ноги вместе.
-### Нога
-Верхняя часть бедра, самая широкая часть, примерно на 10 см ниже паховой складки. Всегда измеряй одну и ту же ногу.
-### Икра
-Самая широкая часть голени. Стой, вес равномерно на обеих ногах.
-## Куда вносить
-Профиль → «Ежемесячные замеры». Заполни поля и нажми «Сохранить замеры». Если какой-то замер не получился, оставь поле пустым.` },
+const MEMO_DEFS = [
+  ["nutrition-basics", "Основы питания", "Питание", 8],
+  ["daily-menu", "Рацион на день", "Питание", 6],
+  ["training-guide", "Как тренироваться правильно", "Тренировки", 13],
+  ["body-muscles", "Мышцы тела", "Тренировки", 10],
+  ["fitness-glossary", "Словарь фитнеса", "Тренировки", 8],
+  ["habits-recovery", "Привычки и восстановление", "Восстановление", 6],
+  ["track-progress", "Как отслеживать прогресс", "Прогресс", 8],
 ];
+const ARTICLES = MEMO_DEFS.map(([id, title, cat, n]) => ({ id, title, cat, n, dir: `/memos/${id}`, link: "" }));
+const OLD_MEMO_IDS = ["art1", "art2", "how-to-measure"]; // прежние памятки: заменены методичками
+const memoPages = (m) => Array.from({ length: m.n || 0 }, (_, i) => `${m.dir}/${String(i + 1).padStart(2, "0")}.webp`);
 
 const seed = {
   session: { role: "trainer", clientId: null, onboarded: false },
@@ -963,16 +653,14 @@ function ClientApp({ db, set }) {
         <H>Профиль</H>
         <Card><p className="text-2xl font-bold">{me.name}</p></Card>
         <MacrosCard me={me} />
-        <Card className="space-y-3">
-          <p className="text-sm text-neutral-400">Ежемесячные замеры · {monLabel(ym(today()))}</p>
+        <Fold title="Ежемесячные замеры" sub={monLabel(ym(today()))} defaultOpen>
           <MeasureForm L={L} onGuide={(db.memos || []).some((x) => x.id === MEASURE_MEMO_ID) ? () => { setMemoFrom("profile"); setMemoOpen(MEASURE_MEMO_ID); setTab("info"); } : null}
             save={(f) => set((d) => { const l = ensure(d); (l.measures ||= {})[ym(today())] = f; })} />
-        </Card>
-        <Card className="space-y-4">
-          <p className="font-semibold">Твой прогресс</p>
+          <MeasureChart L={L} />
           <MeasureProgress L={L} />
           <MeasureHistory L={L} />
-        </Card>
+        </Fold>
+        <Fold title="Прогресс по весам" sub="рост рабочих весов"><WeightsProgress db={db} me={me} L={L} /></Fold>
         {prog ? <Upsell me={me} title="Достижения" text="Награды за регулярность и результаты открываются в онлайн-ведении: тренер видит твой прогресс и поддерживает." /> : <Achievements list={achievements(me, L, plans)} />}
         <Btn red={false} onClick={() => set((d) => { d.session.clientId = null; d.session.onboarded = false; d.session.welcomed = false; })}>Выйти</Btn>
       </>)}
@@ -1009,6 +697,7 @@ function Workout({ p, L, W, rx, back, set, ensure, me }) {
         {scheme(e, aw) && <p className="text-base font-semibold text-red-400">Задание: {scheme(e, aw)}</p>}
         {e.comment && <p className="text-sm text-neutral-400">{e.comment}</p>}
         <Input type="number" placeholder="Рабочий вес, кг" value={s.weight} onChange={(ev) => upd({ weight: ev.target.value })} />
+        <Input placeholder="Повторения по подходам, например 8-8-7" value={s.reps || ""} onChange={(ev) => upd({ reps: ev.target.value.replace(/[^0-9\-–, ]/g, "").replace(/[–, ]+/g, "-") })} />
         <TechCheck me={me} p={p} e={e} L={L} set={set} ensure={ensure} />
         <div><p className="mb-2 text-xs text-neutral-500">Сложность (1–10, 8 и выше — «Тяжело»)</p>
           <div className="flex flex-wrap gap-2">{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -1087,6 +776,74 @@ function MonthCal({ plans, L, onPick, sel, compact }) {
       <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
         {[["done", "bg-emerald-600", "Выполнено"], ["miss", "border border-red-500 bg-red-950", "Пропущено"], ["plan", "border border-white/40 bg-neutral-800", "Впереди"]].map(([k, c, l]) => (
           <div key={k} className="flex min-w-0 items-center justify-center gap-1.5 rounded-xl bg-neutral-800 px-1.5 py-2 text-[11px]"><span className={`h-3 w-3 shrink-0 rounded ${c}`} /><span className="truncate text-neutral-300">{l}</span><b className="text-sm text-white">{cnt[k]}</b></div>))}
+      </div>
+    </div>
+  );
+}
+
+function Fold({ title, sub, defaultOpen, children }) {
+  const [o, setO] = useState(!!defaultOpen);
+  return (
+    <Card className="p-0">
+      <button type="button" onClick={() => setO(!o)} aria-expanded={o} className="flex w-full items-center justify-between gap-3 p-5 text-left">
+        <span><span className="block text-lg font-bold">{title}</span>{sub && <span className="block text-xs text-neutral-500">{sub}</span>}</span>
+        <ChevronDown size={22} className={`shrink-0 text-neutral-400 transition-transform ${o ? "rotate-180" : ""}`} />
+      </button>
+      {o && <div className="space-y-5 border-t border-white/5 p-5">{children}</div>}
+    </Card>
+  );
+}
+
+function MeasureChart({ L }) {
+  const m = L?.measures || {}, ks = Object.keys(m).sort();
+  const fields = MEASURE_FIELDS.filter(([k]) => k !== "height" && ks.filter((x) => mnum(m[x][k]) != null).length > 0);
+  const [f, setF] = useState(null);
+  if (!fields.length) return null;
+  const cur = fields.find(([k]) => k === f) || fields.find(([k]) => k === "weight") || fields[0];
+  const [k, l, u] = cur, sk = ks.filter((x) => mnum(m[x][k]) != null), vals = sk.map((x) => mnum(m[x][k]));
+  const d = vals.length > 1 ? vals.at(-1) - vals[0] : null;
+  return (
+    <div className="space-y-3">
+      <p className="text-sm font-semibold">График замеров</p>
+      <div className="flex flex-wrap gap-2">{fields.map(([kk, ll]) => <button key={kk} type="button" onClick={() => setF(kk)} className={`rounded-full px-3 py-1.5 text-xs font-semibold ${kk === k ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>{ll.replace(" (InBody)", "")}</button>)}</div>
+      <div className="rounded-2xl bg-neutral-800 p-3">
+        <LineChart series={[{ name: l, color: "#ef4444", pts: sk.map((x) => ({ y: mnum(m[x][k]) })) }]} labels={sk.map((x) => `${x.slice(5)}.${x.slice(2, 4)}`)} unit="" />
+        <p className="pt-2 text-xs text-neutral-400">{l}, {u}: {vals.length > 1 ? <>с начала занятий <b className={d < 0 ? "text-green-400" : d > 0 ? "text-red-400" : "text-white"}>{d > 0 ? "+" : ""}{nf(Math.round(d * 10) / 10)} {u}</b></> : "график появится после второго замера"}</p>
+      </div>
+    </div>
+  );
+}
+
+function WeightsProgress({ db, me, L }) {
+  const plans = db.plans.filter((p) => p.clientId === me.id && L.done?.[p.id]).sort((a, b) => L.done[a.id].localeCompare(L.done[b.id]));
+  const ex = {};
+  plans.forEach((p) => p.exercises.forEach((x) => { const w = mnum(L.sets?.[x.id]?.weight); if (w == null || !(w > 0)) return; (ex[exKey(x)] ||= { name: x.name, g: (db.library || []).find((l) => l.id === x.libId)?.group || "other", pts: [] }).pts.push({ date: L.done[p.id], w }); }));
+  const list = Object.values(ex).map((e) => ({ ...e, base: e.pts[0].w, last: e.pts.at(-1).w, n: e.pts.length })).map((e) => ({ ...e, gr: (e.last / e.base - 1) * 100 }));
+  const grown = list.filter((e) => e.n > 1);
+  if (!grown.length) return <p className="text-sm text-neutral-500">{list.length ? "Прогресс появится после того, как ты повторишь упражнение хотя бы дважды." : "Записывай рабочий вес на тренировках, и здесь появится рост по упражнениям."}</p>;
+  const avg = grown.reduce((t, e) => t + e.gr, 0) / grown.length, up = grown.filter((e) => e.gr > 0).length;
+  const dates = [...new Set(list.flatMap((e) => e.pts.map((q) => q.date)))].sort();
+  const gs = [...new Set(list.map((e) => e.g))];
+  const series = gs.map((g) => ({ name: g, color: GCOL[g] || "#737373", pts: dates.map((dt) => { const v = grown.filter((e) => e.g === g).map((e) => { const q = e.pts.filter((z) => z.date <= dt).at(-1); return q ? (q.w / e.base - 1) * 100 : null; }).filter((n) => n != null); return { y: v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null }; }) })).filter((s) => s.pts.some((q) => q.y != null));
+  const gName = (g) => (LGROUPS.find(([k]) => k === g) || [, "Другое"])[1];
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-3">
+        <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Рабочие веса выросли</p><p className={`text-2xl font-extrabold ${avg > 0 ? "text-green-400" : "text-white"}`}>{avg > 0 ? "+" : ""}{nf(Math.round(avg * 10) / 10)}%</p></div>
+        <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Упражнений с ростом</p><p className="text-2xl font-extrabold text-green-400">{up} из {grown.length}</p></div>
+      </div>
+      <div className="rounded-2xl bg-neutral-800 p-3">
+        <p className="pb-1 text-sm font-semibold">Рост по группам мышц, %</p>
+        <LineChart series={series} labels={dates.map((dt) => `${dt.slice(8)}.${dt.slice(5, 7)}`)} unit="%" />
+        <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{series.map((s2) => <span key={s2.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: s2.color }} />{gName(s2.name)}</span>)}</div>
+      </div>
+      <div>
+        <p className="pb-1 text-sm font-semibold">По упражнениям</p>
+        {[...grown].sort((a, b) => b.gr - a.gr).map((e) => (
+          <div key={e.name} className="flex items-center justify-between gap-3 border-t border-white/5 py-2.5">
+            <div className="min-w-0"><p className="text-sm font-medium">{e.name}</p><p className="text-xs text-neutral-500">{nf(e.base)} → {nf(e.last)} кг · {gName(e.g)}</p></div>
+            <span className={`shrink-0 text-sm font-bold ${e.gr > 0 ? "text-green-400" : e.gr < 0 ? "text-red-400" : "text-neutral-400"}`}>{e.gr > 0 ? "+" : ""}{nf(Math.round(e.gr * 10) / 10)}%</span>
+          </div>))}
       </div>
     </div>
   );
@@ -1599,9 +1356,9 @@ function MemosTab({ db, set }) {
       </Card>
       {(db.memos || []).map((x) => (
         <Card key={x.id} className="flex items-center justify-between gap-3">
-          <div><p className="font-semibold">{x.title}</p><p className="text-xs text-neutral-500">{readMin(memoBlocks(x))} мин чтения</p></div>
+          <div><p className="font-semibold">{x.title}</p><p className="text-xs text-neutral-500">{x.n ? `${x.cat || "Методичка"} · ${x.n} стр.` : `${readMin(memoBlocks(x))} мин чтения`}</p></div>
           <div className="flex items-center gap-3">
-            <button onClick={() => { load({ id: x.id, title: x.title, link: x.link || "", blocks: memoBlocks(x) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="text-sm text-neutral-300">Изм.</button>
+            {!x.n && <button onClick={() => { load({ id: x.id, title: x.title, link: x.link || "", blocks: memoBlocks(x) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="text-sm text-neutral-300">Изм.</button>}
             <button onClick={() => set((d) => { d.memos = d.memos.filter((y) => y.id !== x.id); })} aria-label="Удалить"><Trash2 size={18} className="text-neutral-500" /></button>
           </div>
         </Card>))}
@@ -1872,73 +1629,175 @@ function ExtendPanel({ db, set, client }) {
   );
 }
 
+const GCOL = { chest: "#ef4444", back: "#e5e5e5", legs: "#f59e0b", shoulders: "#38bdf8", biceps: "#a78bfa", triceps: "#34d399", other: "#737373" };
+
+// Простой линейный график: series = [{ name, color, pts: [{ x: label, y: number|null }] }], одинаковые подписи x у всех серий
+function LineChart({ series, labels, unit = "", height = 170 }) {
+  const W = 320, H = height, pl = 34, pr = 10, pt = 10, pb = 24;
+  const ys = series.flatMap((s) => s.pts.map((p) => p.y).filter((v) => v != null));
+  if (!ys.length || labels.length < 1) return <p className="text-sm text-neutral-500">Пока мало данных для графика.</p>;
+  let lo = Math.min(...ys), hi = Math.max(...ys); if (lo === hi) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
+  const X = (i) => pl + (labels.length === 1 ? (W - pl - pr) / 2 : (i * (W - pl - pr)) / (labels.length - 1)), Y = (v) => pt + (1 - (v - lo) / (hi - lo)) * (H - pt - pb);
+  const ticks = [lo + pad, (lo + hi) / 2, hi - pad];
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="График">
+      {ticks.map((t, k) => <g key={k}><line x1={pl} x2={W - pr} y1={Y(t)} y2={Y(t)} stroke="#262626" /><text x={pl - 4} y={Y(t) + 3} textAnchor="end" fontSize="9" fill="#737373">{Math.round(t * 10) / 10}{unit}</text></g>)}
+      {labels.map((l, i) => (labels.length <= 6 || i % Math.ceil(labels.length / 6) === 0 || i === labels.length - 1) && <text key={i} x={X(i)} y={H - 6} textAnchor="middle" fontSize="9" fill="#737373">{l}</text>)}
+      {series.map((s) => {
+        const pts = s.pts.map((p, i) => (p.y == null ? null : [X(i), Y(p.y)]));
+        let d = ""; pts.forEach((p) => { if (p) d += (d && !d.endsWith("M") ? "L" : "M") + p[0].toFixed(1) + " " + p[1].toFixed(1); else d += d ? "M" : "";});
+        return <g key={s.name}><path d={d.replace(/M$/, "")} fill="none" stroke={s.color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />{pts.map((p, i) => p && <circle key={i} cx={p[0]} cy={p[1]} r="3" fill={s.color} />)}</g>;
+      })}
+    </svg>
+  );
+}
+
 function WeightsPanel({ db, set, client }) {
-  const [slotSel, setSlotSel] = useState(1), [dateSel, setDateSel] = useState({}), [vals, setVals] = useState({});
+  const [slotSel, setSlotSel] = useState(1), [vals, setVals] = useState({});
   const L = db.logs[client.id] || {}, W = db.weights?.[client.id] || {};
   const mine = db.plans.filter((p) => p.clientId === client.id).sort((a, b) => a.date.localeCompare(b.date));
   if (!mine.some((p) => p.exercises.length)) return null;
-  const rpeAvg = (p) => { const r = p.exercises.map((x) => +(L.sets?.[x.id]?.rpe || 0)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
-  // «Тренировка N» = N-я по порядку тренировка недели (пн–вс), как у клиента
+  // «День N» = N-я по порядку тренировка недели (пн–вс), как «Тренировка N» у клиента
   const monOf = (d) => { const x = new Date(d + "T00:00:00"); return shift(d, -((x.getDay() + 6) % 7)); };
   const slotOf = {}, byWeek = {};
   mine.forEach((p) => { const w = monOf(p.date); byWeek[w] = (byWeek[w] || 0) + 1; slotOf[p.id] = byWeek[w]; });
   const slots = [...new Set(Object.values(slotOf))].sort((a, b) => a - b);
   const slot = slots.includes(slotSel) ? slotSel : slots[0];
   const inSlot = mine.filter((p) => slotOf[p.id] === slot);
-  const curP = inSlot.find((p) => p.id === dateSel[slot]) || [...inSlot].reverse().find((p) => p.date <= today()) || inSlot[0];
-  const GR = "grid grid-cols-[1fr_4.25rem_3.25rem_2.25rem] items-center gap-x-1.5";
-  // сделанный вес этого упражнения на предыдущей по дате тренировке
-  const prevDone = (p, x) => { for (let i = mine.indexOf(p) - 1; i >= 0; i--) { const y = mine[i].exercises.find((z) => exKey(z) === exKey(x)); const w = y && mnum(L.sets?.[y.id]?.weight); if (w != null) return w; } return null; };
-  const saveW = (p, x) => { const v = vals[x.id + p.id]; if (v == null || String(v).trim() === "") return; const n = parseFloat(String(v).replace(",", ".")); if (!(n > 0)) return; if (n !== awOn(W, x, p.date)) set((d) => { assignAt(d, client.id, x, n, p.date); }); setVals((o) => { const q = { ...o }; delete q[x.id + p.id]; return q; }); };
+  const exs = []; inSlot.forEach((p) => p.exercises.forEach((x) => { if (!exs.some((y) => exKey(y) === exKey(x))) exs.push(x); }));
+  const at = (p, x) => p.exercises.find((y) => exKey(y) === exKey(x));
+  const planRp = (y) => y?.rp || (y?.sets && /^\d+$/.test(String(y.reps || "").trim()) ? Array(Math.min(+y.sets, 12)).fill(String(y.reps).trim()).join("-") : "");
+  const planText = (p, x) => { const y = at(p, x); if (!y) return null; const w = awOn(W, y, p.date), rp = planRp(y); return [w != null ? nf(w) : "", rp].filter(Boolean).join("-"); };
+  const doneOf = (p, x) => { const y = at(p, x), t = y && L.sets?.[y.id]; if (!t) return null; const w = mnum(t.weight); return w == null && !t.reps ? null : { w, reps: t.reps || "", text: [w != null ? nf(w) : "", t.reps || ""].filter(Boolean).join("-") }; };
+  // эффективный вес: сделанный клиентом, а если ещё не делал и дата не в будущем — назначенный
+  const effW = (p, x) => { const d = doneOf(p, x); if (d?.w != null) return d.w; const y = at(p, x); return y && p.date <= today() ? awOn(W, y, p.date) ?? null : null; };
+  const rpeOf = (p) => { const r = p.exercises.map((y) => +(L.sets?.[y.id]?.rpe || 0)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
+  const saveCell = (p, x) => {
+    const k = x.id + p.id + slot, v = vals[k]; setVals((o) => { const q = { ...o }; delete q[k]; return q; });
+    if (v == null) return; const tk = String(v).replace(/,/g, ".").split(/[^0-9.]+/).filter(Boolean); if (!tk.length) return;
+    const w = parseFloat(tk[0]), reps = tk.slice(1).map((n) => Math.round(+n)).filter((n) => n > 0 && n < 100).slice(0, 12);
+    if (!(w > 0)) return;
+    const later = []; let stop = false; inSlot.filter((q) => q.date > p.date && !L.done?.[q.id]).forEach((q) => { const y = at(q, x); if (!stop && y) { if (y.rset) stop = true; else later.push(y.id); } });
+    set((d) => {
+      assignAt(d, client.id, x, w, p.date);
+      if (!reps.length) return;
+      const rp = reps.join("-"), same = reps.every((n) => n === reps[0]);
+      const own = at(p, x).id, ids = new Set([own, ...later]);
+      d.plans.forEach((q) => { if (q.clientId !== client.id) return; q.exercises.forEach((y) => { if (!ids.has(y.id)) return; y.rp = rp; y.sets = String(reps.length); y.reps = same ? String(reps[0]) : ""; if (y.id === own) y.rset = true; }); });
+    });
+  };
+  // итоги и «было → стало»
+  const rows = exs.map((x) => { const pts = inSlot.map((p) => ({ p, w: effW(p, x), d: doneOf(p, x) })).filter((t) => t.w != null); const a = pts[0], b = pts.at(-1); const best = pts.reduce((m, t) => (!m || t.w > m.w ? t : m), null); return { x, a, b, best, delta: pts.length > 1 ? b.w - a.w : null }; });
+  const withDelta = rows.filter((r) => r.delta != null), grew = withDelta.filter((r) => r.delta > 0);
+  const avg = withDelta.length ? withDelta.reduce((t, r) => t + r.delta, 0) / withDelta.length : null;
+  const txt = (t) => `${nf(t.w)} кг${t.d?.reps ? " · " + t.d.reps : ""}`;
+  // график: по группам мышц, рост рабочих весов в % к первой дате этого дня
+  const gOf = (x) => (db.library || []).find((l) => l.id === x.libId)?.group || "other";
+  const labels = inSlot.filter((p) => p.date <= today()).map((p) => `${p.date.slice(8)}.${p.date.slice(5, 7)}`);
+  const past = inSlot.filter((p) => p.date <= today());
+  const gs = [...new Set(exs.map(gOf))];
+  const series = gs.map((g) => {
+    const mem = exs.filter((x) => gOf(x) === g), base = mem.map((x) => { const f = past.map((p) => effW(p, x)).find((w) => w != null); return f ?? null; });
+    return { name: g, color: GCOL[g] || "#737373", pts: past.map((p) => { const v = mem.map((x, i) => (base[i] && effW(p, x) != null ? (effW(p, x) / base[i] - 1) * 100 : null)).filter((n) => n != null); return { y: v.length ? Math.round((v.reduce((a, b) => a + b, 0) / v.length) * 10) / 10 : null }; }) };
+  }).filter((s) => s.pts.some((q) => q.y != null));
+  const gName = (g) => (LGROUPS.find(([k]) => k === g) || [, "Другое"])[1];
+  const stCls = (p) => (L.done?.[p.id] ? "text-green-400" : isMissed(p, L) ? "text-red-400" : "text-neutral-500");
+  const stTxt = (p) => (L.done?.[p.id] ? "выполнена" : isMissed(p, L) ? "пропущена" : p.date > today() ? "впереди" : "ждёт");
   return (
-    <Card className="space-y-3">
-      <div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">Выбери тренировку и дату. В колонке «План» впиши вес на эту дату: он действует и на следующие тренировки, пока не поменяешь, а прошлые не меняются.</p></div>
+    <Card className="space-y-4">
+      <div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">Впиши в клетку план: вес и повторения по подходам через дефис, например <b className="text-neutral-300">40-8-8-8</b>. Он действует на эту дату и на следующие, пока не поменяешь. Прошлые даты не меняются. Зелёный — вес вырос к прошлой дате.</p></div>
       <div className="flex gap-2">
-        {slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>Тренировка {n}</button>)}
+        {slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>День {n}</button>)}
       </div>
-      <div className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
-        {inSlot.map((p) => {
-          const sel = curP?.id === p.id, dn = !!L.done?.[p.id], ms = isMissed(p, L);
-          return <button key={p.id} type="button" onClick={() => setDateSel({ ...dateSel, [slot]: p.id })} className={`shrink-0 rounded-2xl px-3 py-2 text-center text-xs ${sel ? "bg-white text-black" : "bg-neutral-800 text-neutral-300"}`}><span className="block font-semibold">{dateRu(p.date)}</span><span className={`block ${sel ? "text-neutral-600" : dn ? "text-red-400" : ms ? "text-red-400/70" : "text-neutral-500"}`}>{dn ? "выполнена" : ms ? "пропущена" : p.date > today() ? "впереди" : "не отмечена"}</span></button>;
-        })}
+      <div className="-mx-4 overflow-x-auto px-4 pb-1">
+        <table className="border-separate border-spacing-0 text-xs">
+          <thead><tr>
+            <th className="sticky left-0 z-10 min-w-[8.5rem] bg-neutral-900 pb-2 pr-2 text-left font-medium text-neutral-500">Упражнение</th>
+            {inSlot.map((p) => <th key={p.id} className="min-w-[6.5rem] px-1 pb-2 text-center font-semibold"><span className="block text-neutral-200">{dateRu(p.date)}</span><span className={`block text-[10px] font-normal ${stCls(p)}`}>{stTxt(p)}</span></th>)}
+          </tr></thead>
+          <tbody>
+            {exs.map((x) => (
+              <tr key={exKey(x)}>
+                <td className="sticky left-0 z-10 border-t border-white/5 bg-neutral-900 py-2 pr-2 align-middle text-[13px] font-semibold leading-tight text-white">{x.name}</td>
+                {inSlot.map((p, ci) => {
+                  const y = at(p, x), k = x.id + p.id + slot, pt = planText(p, x), dn = doneOf(p, x), prev = ci > 0 ? effW(inSlot[ci - 1], x) : null, now = effW(p, x), up = prev != null && now != null && now > prev;
+                  if (!y) return <td key={p.id} className="border-t border-white/5 px-1 text-center text-neutral-700">—</td>;
+                  return (
+                    <td key={p.id} className="border-t border-white/5 px-1 py-1.5 align-top">
+                      <input aria-label={`План ${x.name} на ${dateRu(p.date)}`} placeholder="вес-повт" value={vals[k] ?? pt ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} onBlur={() => saveCell(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={`w-full rounded-lg bg-neutral-800 px-1 py-1.5 text-center text-[13px] font-semibold outline-none focus:ring-1 focus:ring-red-500 ${up ? "text-green-400" : "text-white"}`} />
+                      <p className={`mt-0.5 min-h-[14px] whitespace-nowrap text-center text-[10px] ${dn ? (dn.w != null && awOn(W, y, p.date) != null && dn.w > awOn(W, y, p.date) ? "text-green-400" : dn.w != null && awOn(W, y, p.date) != null && dn.w < awOn(W, y, p.date) ? "text-red-400" : "text-neutral-300") : "text-transparent"}`}>{dn ? `факт ${dn.text}` : "."}</p>
+                    </td>);
+                })}
+              </tr>))}
+            <tr>
+              <td className="sticky left-0 z-10 border-t border-white/10 bg-neutral-900 py-2 pr-2 text-[13px] font-semibold text-neutral-400">Сложность</td>
+              {inSlot.map((p) => { const r = rpeOf(p); return <td key={p.id} className={`border-t border-white/10 py-2 text-center text-sm font-bold ${r == null ? "text-neutral-700" : r >= 8 ? "text-red-400" : "text-white"}`}>{r == null ? "—" : `${nf(r)} / 10`}</td>; })}
+            </tr>
+          </tbody>
+        </table>
       </div>
-      {curP && (() => {
-        const p = curP, avg = rpeAvg(p);
-        return (
+      <p className="text-[11px] text-neutral-500">«Факт» — вес и повторения клиента; красная сложность — 8 и выше. Если после записи клетка не изменилась, проверь формат: вес, затем повторения (40-8-8-8).</p>
+      {withDelta.length > 0 && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Упражнений с приростом</p><p className="text-2xl font-extrabold text-green-400">{grew.length} из {withDelta.length}</p></div>
+            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Средний прирост веса</p><p className={`text-2xl font-extrabold ${avg > 0 ? "text-green-400" : "text-white"}`}>{avg > 0 ? "+" : ""}{nf(Math.round(avg * 10) / 10)} кг</p></div>
+          </div>
           <div className="rounded-2xl bg-neutral-800 p-3">
-            <p className="font-semibold">{p.title}</p><p className="pb-2 text-xs text-neutral-500">{dayLong(p.date)}{avg != null && ` · сложность ср. ${nf(avg)}/10`}</p>
-            <div className={`${GR} pb-1 text-[10px] text-neutral-500`}><span>Упражнение</span><span className="text-center">План, кг</span><span className="text-right">Сделал</span><span className="text-right">Сложн.</span></div>
-            {p.exercises.map((x) => {
-              const s = L.sets?.[x.id] || {}, as = awOn(W, x, p.date), dw = mnum(s.weight), pv = dw != null ? prevDone(p, x) : null, k = x.id + p.id;
-              return (
-                <div key={x.id} className="border-t border-white/5 py-2 text-sm">
-                  <div className={GR}>
-                    <span className="flex min-w-0 items-center gap-1.5"><span className={`h-1.5 w-1.5 shrink-0 rounded-full ${s.ok ? "bg-red-600" : "bg-neutral-600"}`} /><span className="break-words">{x.name}</span></span>
-                    <input type="number" inputMode="decimal" step="0.5" min="0" aria-label={`План на ${dateRu(p.date)}: ${x.name}`} placeholder="—" value={vals[k] ?? (as != null ? String(as) : "")} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} onBlur={() => saveW(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className="w-full rounded-lg bg-neutral-900 px-1.5 py-1.5 text-center text-sm font-semibold text-white outline-none focus:ring-1 focus:ring-red-500" />
-                    <span className="text-right font-semibold text-white">{dw != null ? <>{as != null && dw > as ? "▲ " : as != null && dw < as ? "▼ " : ""}{nf(dw)}</> : "—"}</span>
-                    <span className="text-right text-neutral-300">{s.rpe ? s.rpe : "—"}</span>
-                  </div>
-                  {dw != null && (as != null || pv != null) && <p className="pl-3 pt-0.5 text-[11px] text-neutral-500">{as != null && <>к плану: <span className={dw > as ? "text-red-400" : "text-neutral-300"}>{dw - as > 0 ? "+" : ""}{nf(dw - as)} кг</span></>}{as != null && pv != null && " · "}{pv != null && <>к прошлой: <span className={dw > pv ? "text-red-400" : "text-neutral-300"}>{dw - pv > 0 ? "+" : ""}{nf(dw - pv)} кг</span></>}</p>}
-                </div>);
-            })}
-            <p className="pt-2 text-[11px] text-neutral-500">«План» — вес, который назначил ты (меняется прямо в клетке). «Сделал» — вес клиента, ▲/▼ относительно плана. Сложность 1–10. Красная точка — упражнение отмечено выполненным.</p>
-          </div>);
-      })()}
+            <p className="pb-1 text-sm font-semibold">Прирост: было → стало</p>
+            {withDelta.map((r) => (
+              <div key={exKey(r.x)} className="flex items-center justify-between gap-3 border-t border-white/5 py-2">
+                <div className="min-w-0"><p className="text-[13px] font-semibold">{r.x.name}</p><p className="text-[11px] text-neutral-500">{txt(r.a)} → {txt(r.b)} · лучший {nf(r.best.w)} кг{r.best.d?.reps ? ` × ${r.best.d.reps.split("-")[0]}` : ""}</p></div>
+                <span className={`shrink-0 text-sm font-bold ${r.delta > 0 ? "text-green-400" : r.delta < 0 ? "text-red-400" : "text-neutral-400"}`}>{r.delta > 0 ? "+" : ""}{nf(Math.round(r.delta * 10) / 10)} кг</span>
+              </div>))}
+          </div>
+        </div>)}
+      {series.length > 0 && past.length > 1 && (
+        <div className="rounded-2xl bg-neutral-800 p-3">
+          <p className="text-sm font-semibold">График прогрессии · День {slot}</p>
+          <p className="pb-2 text-[11px] text-neutral-500">Рост рабочих весов по группам мышц, % к первой тренировке дня.</p>
+          <LineChart series={series} labels={labels} unit="%" />
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{series.map((s) => <span key={s.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{gName(s.name)}</span>)}</div>
+        </div>)}
     </Card>
   );
 }
 
+function MemoPager({ m }) {
+  const pages = memoPages(m), [i, setI] = useState(0), t0 = useRef(null);
+  const go = (n) => { setI(Math.max(0, Math.min(pages.length - 1, n))); window.scrollTo({ top: 0 }); };
+  useEffect(() => { const f = (e) => { if (e.key === "ArrowRight") setI((x) => Math.min(pages.length - 1, x + 1)); if (e.key === "ArrowLeft") setI((x) => Math.max(0, x - 1)); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [pages.length]);
+  useEffect(() => { pages.slice(i + 1, i + 3).forEach((u) => { const im = new Image(); im.src = u; }); }, [i]);
+  return (
+    <div className="mx-auto max-w-[26rem] space-y-3">
+      <p className="text-xs font-semibold uppercase tracking-widest text-red-500">{m.cat || "Методичка"} · {pages.length} стр.</p>
+      <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-black" onTouchStart={(e) => { t0.current = e.touches[0].clientX; }} onTouchEnd={(e) => { if (t0.current == null) return; const dx = e.changedTouches[0].clientX - t0.current; t0.current = null; if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1)); }}>
+        <img key={i} src={pages[i]} alt={`${m.title}, страница ${i + 1}`} className="block w-full select-none" draggable={false} />
+        <button type="button" aria-label="Назад" onClick={() => go(i - 1)} className="absolute inset-y-0 left-0 w-1/4" />
+        <button type="button" aria-label="Дальше" onClick={() => go(i + 1)} className="absolute inset-y-0 right-0 w-1/4" />
+      </div>
+      <div className="flex items-center justify-between gap-3">
+        <button type="button" onClick={() => go(i - 1)} disabled={i === 0} className="flex h-11 w-11 items-center justify-center rounded-full bg-neutral-800 disabled:opacity-30" aria-label="Предыдущая страница"><ChevronLeft size={20} /></button>
+        <div className="flex flex-1 flex-wrap justify-center gap-1.5">{pages.map((_, k) => <button key={k} type="button" aria-label={`Страница ${k + 1}`} onClick={() => go(k)} className={`h-2 rounded-full ${k === i ? "w-5 bg-red-600" : "w-2 bg-neutral-700"}`} />)}</div>
+        <button type="button" onClick={() => go(i + 1)} disabled={i === pages.length - 1} className="flex h-11 w-11 items-center justify-center rounded-full bg-red-600 disabled:opacity-30" aria-label="Следующая страница"><ChevronRight size={20} /></button>
+      </div>
+      <p className="text-center text-xs text-neutral-500">{i + 1} / {pages.length} · листай свайпом или нажми на край страницы</p>
+    </div>
+  );
+}
+
 function Memos({ memos, open, setOpen, onBack, backLabel }) {
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(""), [cat, setCat] = useState("Все");
   const m = memos.find((x) => x.id === open);
   useEffect(() => { window.scrollTo(0, 0); }, [open]);
   if (m) return (
     <div className="pb-28">
       <button onClick={onBack} className="mb-5 flex items-center text-sm text-neutral-400"><ChevronLeft size={18} />{backLabel}</button>
-      <Article m={m} progress />
+      {m.n ? <><h1 className="mx-auto mb-3 max-w-[26rem] text-2xl font-extrabold tracking-tight">{m.title}</h1><MemoPager m={m} /></> : <Article m={m} progress />}
       {m.link && <div className="mx-auto max-w-[38rem]"><a href={m.link} target="_blank" rel="noreferrer noopener" className="inline-block rounded-full bg-red-600 px-5 py-3 text-sm font-semibold">Открыть ресурс</a></div>}
     </div>);
-  const shown = memos.filter((x) => !q.trim() || x.title.toLowerCase().includes(q.trim().toLowerCase()));
+  const cats = ["Все", ...new Set(memos.map((x) => x.cat).filter(Boolean))];
+  const shown = memos.filter((x) => (cat === "Все" || x.cat === cat) && (!q.trim() || x.title.toLowerCase().includes(q.trim().toLowerCase())));
   return (
     <div className="space-y-4 pb-24">
       <div className="relative overflow-hidden rounded-3xl border border-red-600/30 bg-neutral-900 bg-[radial-gradient(ellipse_at_85%_0%,rgba(220,38,38,0.45),transparent_60%)] p-6">
@@ -1948,8 +1807,16 @@ function Memos({ memos, open, setOpen, onBack, backLabel }) {
         <p className="mt-3 text-sm text-neutral-400">Читай по одной, возвращайся, когда нужно, — всё просто и без мифов.</p>
       </div>
       {memos.length > 3 && <Input placeholder="Поиск по памяткам" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {cats.length > 2 && <div className="flex flex-wrap gap-2">{cats.map((c) => <button key={c} type="button" onClick={() => setCat(c)} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${cat === c ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>{c}</button>)}</div>}
+      {memos.length > 3 && <p className="text-xs text-neutral-500">Методичек: {shown.length} из {memos.length}</p>}
       {!memos.length && <p className="text-neutral-500">Тренер скоро добавит сюда материалы.</p>}
       {shown.map((x) => {
+        if (x.n) return (
+          <Card key={x.id} onClick={() => setOpen(x.id)} className="flex cursor-pointer items-center gap-4 hover:border-red-600/50">
+            <img src={memoPages(x)[0]} alt="" loading="lazy" className="h-24 w-[54px] shrink-0 rounded-xl border border-white/10 bg-black object-cover object-top" />
+            <div className="min-w-0 flex-1"><p className="text-lg font-bold leading-snug">{x.title}</p><p className="mt-1 text-xs text-red-500">{x.cat} · {x.n} стр.</p></div>
+            <ChevronRight className="shrink-0 text-neutral-600" />
+          </Card>);
         const bl = memoBlocks(x), first = bl.find((b) => b.type === "p" && b.text.trim());
         return (
           <Card key={x.id} onClick={() => setOpen(x.id)} className="cursor-pointer space-y-2 hover:border-red-600/50">
@@ -2012,7 +1879,7 @@ function useSeeding(db, set, ready) {
   }, [ready]);
   useEffect(() => {
     if (!ready || !ARTICLES.some((a) => !(db.memosSeeded || []).includes(a.id))) return;
-    set((d) => { d.memos = (d.memos || []).filter((m) => !(m.id === "m1" && (m.body || "").startsWith("Здесь будет"))); ARTICLES.forEach((a) => { if (!(d.memosSeeded ||= []).includes(a.id)) { d.memosSeeded.push(a.id); if (!d.memos.some((m) => m.id === a.id)) d.memos.push(a); } }); });
+    set((d) => { d.memos = (d.memos || []).filter((m) => !(m.id === "m1" && (m.body || "").startsWith("Здесь будет")) && !OLD_MEMO_IDS.includes(m.id)); ARTICLES.forEach((a) => { if (!(d.memosSeeded ||= []).includes(a.id)) { d.memosSeeded.push(a.id); if (!d.memos.some((m) => m.id === a.id)) d.memos.push(a); } }); });
   }, [ready]);
 }
 
