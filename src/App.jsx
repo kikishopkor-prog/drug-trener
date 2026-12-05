@@ -1720,12 +1720,13 @@ function WeightsPanel({ db, set, client }) {
               <tr key={exKey(x)}>
                 <td className="sticky left-0 z-10 border-t border-white/5 bg-neutral-900 py-2 pr-2 align-middle text-[13px] font-semibold leading-tight text-white">{x.name}</td>
                 {inSlot.map((p, ci) => {
-                  const y = at(p, x), k = x.id + p.id + slot, pt = planText(p, x), dn = doneOf(p, x), prev = ci > 0 ? effW(inSlot[ci - 1], x) : null, now = effW(p, x), up = prev != null && now != null && now > prev;
+                  const y = at(p, x), k = x.id + p.id + slot, rp0 = +(y && L.sets?.[y.id]?.rpe) || 0, pt = planText(p, x), dn = doneOf(p, x), prev = ci > 0 ? effW(inSlot[ci - 1], x) : null, now = effW(p, x), up = prev != null && now != null && now > prev;
                   if (!y) return <td key={p.id} className="border-t border-white/5 px-1 text-center text-neutral-700">—</td>;
                   return (
                     <td key={p.id} className="border-t border-white/5 px-1 py-1.5 align-top">
                       <input aria-label={`План ${x.name} на ${dateRu(p.date)}`} placeholder="вес-повт" value={vals[k] ?? pt ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} onBlur={() => saveCell(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={`w-full rounded-lg bg-neutral-800 px-1 py-1.5 text-center text-[13px] font-semibold outline-none focus:ring-1 focus:ring-red-500 ${up ? "text-green-400" : "text-white"}`} />
                       <p className={`mt-0.5 min-h-[14px] whitespace-nowrap text-center text-[10px] ${dn ? (dn.w != null && awOn(W, y, p.date) != null && dn.w > awOn(W, y, p.date) ? "text-green-400" : dn.w != null && awOn(W, y, p.date) != null && dn.w < awOn(W, y, p.date) ? "text-red-400" : "text-neutral-300") : "text-transparent"}`}>{dn ? `факт ${dn.text}` : "."}</p>
+                      {(dn || rp0) && <p className={`mt-0.5 text-center text-[10px] font-bold ${rp0 >= 8 ? "text-red-400" : rp0 >= 6 ? "text-white" : rp0 ? "text-neutral-400" : "text-neutral-600"}`}>{rp0 ? `сложность ${rp0}/10` : "сложность —"}</p>}
                     </td>);
                 })}
               </tr>))}
@@ -1736,7 +1737,7 @@ function WeightsPanel({ db, set, client }) {
           </tbody>
         </table>
       </div>
-      <p className="text-[11px] text-neutral-500">«Факт» — вес и повторения клиента; красная сложность — 8 и выше. Если после записи клетка не изменилась, проверь формат: вес, затем повторения (40-8-8-8).</p>
+      <p className="text-[11px] text-neutral-500">«Факт» — вес и повторения клиента, ниже — сложность по этому упражнению (красная — 8 и выше, серая — 5 и ниже). Если после записи клетка не изменилась, проверь формат: вес, затем повторения (40-8-8-8).</p>
       {withDelta.length > 0 && (
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
