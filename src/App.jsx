@@ -49,6 +49,13 @@ const monLabel = (m) => cap(new Date(m + "-01T00:00:00").toLocaleDateString("ru-
 const dayLong = (d) => cap(new Date(d + "T00:00:00").toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" }));
 const nf = (x) => String(Math.round(x * 10) / 10).replace(".", ",");
 const mnum = (v) => (v === "" || v == null || isNaN(+v) ? null : +v);
+// «вес-повторы/повторы;вес-повторы»: 60-10/10;65-10. Старый вид 60-8-8-8 тоже читается.
+const parseFact = (str) => {
+  const gs = String(str || "").replace(/\s+/g, "").replace(/,/g, ".").split(";").map((g) => g.split("-").filter(Boolean)).map((t) => { const w = parseFloat(t[0]); if (!(w > 0)) return null; const reps = t.slice(1).flatMap((x) => x.split("/")).map((n) => Math.round(+n)).filter((n) => n > 0 && n < 100); return { w, reps }; }).filter(Boolean);
+  const sets = gs.flatMap((g) => (g.reps.length ? g.reps.map((r) => ({ w: g.w, r })) : [{ w: g.w, r: null }]));
+  if (!gs.length) return { sets: [], maxW: null, text: "", reps: "" };
+  return { sets, maxW: Math.max(...gs.map((g) => g.w)), text: gs.map((g) => `${String(g.w).replace(".", ",")}${g.reps.length ? "-" + g.reps.join("/") : ""}`).join(";"), reps: sets.map((x) => x.r).filter(Boolean).join("-") };
+};
 const delta = (a, b, u) => { const d = Math.round((a - b) * 10) / 10; return d === 0 ? "без изменений" : `${d > 0 ? "+" : "−"}${nf(Math.abs(d))} ${u}`; };
 // «3×10 · 40 кг» из структурных полей упражнения (подходы, повторы, вес)
 const scheme = (e, w) => [e.rp ? `${e.rp} повт.` : e.sets && e.reps ? `${e.sets}×${e.reps}` : e.reps ? `${e.reps} повт.` : e.sets ? `${e.sets} подх.` : "", w != null && w !== "" ? `${w} кг` : ""].filter(Boolean).join(" · ");
@@ -697,8 +704,8 @@ function Workout({ p, L, W, rx, back, set, ensure, me }) {
         <p className="text-lg font-bold">{e.name}</p>
         {scheme(e, aw) && <p className="text-base font-semibold text-red-400">Задание: {scheme(e, aw)}</p>}
         {e.comment && <p className="text-sm text-neutral-400">{e.comment}</p>}
-        <Input type="number" placeholder="Рабочий вес, кг" value={s.weight} onChange={(ev) => upd({ weight: ev.target.value })} />
-        <Input placeholder="Повторения по подходам, например 8-8-7" value={s.reps || ""} onChange={(ev) => upd({ reps: ev.target.value.replace(/[^0-9\-–, ]/g, "").replace(/[–, ]+/g, "-") })} />
+        <Input placeholder="Вес и повторы, например 60-10/10;65-10" value={s.fact ?? [s.weight, s.reps].filter(Boolean).join("-")} onChange={(ev) => { const raw = ev.target.value.replace(/[^0-9.,\-;/ ]/g, ""), f = parseFact(raw); upd({ fact: raw, weight: f.maxW != null ? String(f.maxW) : "", reps: f.reps }); }} />
+        {(() => { const f = parseFact(s.fact ?? [s.weight, s.reps].filter(Boolean).join("-")); return f.sets.length > 0 && <div className="flex flex-wrap gap-2">{f.sets.map((x, i) => <span key={i} className={`rounded-xl border px-3 py-1.5 text-xs font-bold ${x.w === f.sets[0].w ? "border-green-900 bg-green-950/40 text-green-400" : "border-amber-900 bg-amber-950/40 text-amber-400"}`}>Подход {i + 1} · {nf(x.w)} кг{x.r ? ` × ${x.r}` : ""}</span>)}</div>; })()}
         <TechCheck me={me} p={p} e={e} L={L} set={set} ensure={ensure} />
         <div><p className="mb-2 text-xs text-neutral-500">Сложность (1–10, 8 и выше — «Тяжело»)</p>
           <div className="flex flex-wrap gap-2">{Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
@@ -1670,7 +1677,7 @@ function WeightsPanel({ db, set, client, readOnly }) {
   const at = (p, x) => p.exercises.find((y) => exKey(y) === exKey(x));
   const planRp = (y) => y?.rp || (y?.sets && /^\d+$/.test(String(y.reps || "").trim()) ? Array(Math.min(+y.sets, 12)).fill(String(y.reps).trim()).join("-") : "");
   const planText = (p, x) => { const y = at(p, x); if (!y) return null; const w = awOn(W, y, p.date), rp = planRp(y); return [w != null ? nf(w) : "", rp].filter(Boolean).join("-"); };
-  const doneOf = (p, x) => { const y = at(p, x), t = y && L.sets?.[y.id]; if (!t) return null; const w = mnum(t.weight); return w == null && !t.reps ? null : { w, reps: t.reps || "", text: [w != null ? nf(w) : "", t.reps || ""].filter(Boolean).join("-") }; };
+  const doneOf = (p, x) => { const y = at(p, x), t = y && L.sets?.[y.id]; if (!t) return null; if (t.fact) { const f = parseFact(t.fact); if (f.maxW != null) return { w: f.maxW, reps: f.reps, text: f.text }; } const w = mnum(t.weight); return w == null && !t.reps ? null : { w, reps: t.reps || "", text: [w != null ? nf(w) : "", t.reps || ""].filter(Boolean).join("-") }; };
   // эффективный вес: сделанный клиентом, а если ещё не делал и дата не в будущем — назначенный
   const effW = (p, x) => { const d = doneOf(p, x); if (d?.w != null) return d.w; const y = at(p, x); return y && p.date <= today() ? awOn(W, y, p.date) ?? null : null; };
   const rpeOf = (p) => { const r = p.exercises.map((y) => +(L.sets?.[y.id]?.rpe || 0)).filter(Boolean); return r.length ? r.reduce((a, b) => a + b, 0) / r.length : null; };
@@ -1691,9 +1698,8 @@ function WeightsPanel({ db, set, client, readOnly }) {
   // правка факта и сложности тренером (в широком окне)
   const saveFact = (p, x) => {
     const y = at(p, x); if (!y) return; const k = "f" + y.id, v = vals[k]; setVals((o) => { const q = { ...o }; delete q[k]; return q; });
-    if (v == null) return; const tk = String(v).replace(/,/g, ".").split(/[^0-9.]+/).filter(Boolean);
-    const w = tk.length ? parseFloat(tk[0]) : null, reps = tk.slice(1).map((n) => Math.round(+n)).filter((n) => n > 0 && n < 100).slice(0, 12);
-    set((d) => { d.logs[client.id] ||= { days: {}, done: {}, sets: {} }; const l = d.logs[client.id]; l.sets ||= {}; const o = l.sets[y.id] || { weight: "", rpe: 0, ok: false }; l.sets[y.id] = { ...o, weight: w > 0 ? String(w) : "", reps: w > 0 ? reps.join("-") : "" }; });
+    if (v == null) return; const f = parseFact(v);
+    set((d) => { d.logs[client.id] ||= { days: {}, done: {}, sets: {} }; const l = d.logs[client.id]; l.sets ||= {}; const o = l.sets[y.id] || { weight: "", rpe: 0, ok: false }; l.sets[y.id] = { ...o, fact: f.text, weight: f.maxW != null ? String(f.maxW) : "", reps: f.reps }; });
   };
   const saveRpe = (p, x, n) => { const y = at(p, x); if (!y) return; set((d) => { d.logs[client.id] ||= { days: {}, done: {}, sets: {} }; const l = d.logs[client.id]; l.sets ||= {}; const o = l.sets[y.id] || { weight: "", rpe: 0, ok: false }; l.sets[y.id] = { ...o, rpe: n }; }); };
   // итоги и «было → стало»
@@ -1788,7 +1794,7 @@ function WeightsPanel({ db, set, client, readOnly }) {
               </tbody>
             </table>
           </div>
-          <p className="text-[11px] text-neutral-500">Сверху план (зелёный — вес вырос к прошлой дате), ниже факт ученика и сложность. Факт вписывается так же: вес, затем повторения (42,5-8-8-7).</p>
+          <p className="text-[11px] text-neutral-500">Сверху план (зелёный — вес вырос к прошлой дате), ниже факт ученика и сложность. Факт вписывается так: вес, затем повторения через слэш (42,5-8/8/7); другой вес через «;» (60-10/10;65-10).</p>
         </Card>
         {summary}
         {past.length > 1 && (
