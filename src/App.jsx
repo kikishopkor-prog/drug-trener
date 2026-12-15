@@ -614,6 +614,7 @@ function ClientApp({ db, set }) {
 
       {tab === "workouts" && (<>
         <H>Тренировки</H>
+        {me && <WeightsPanel db={db} set={set} client={me} readOnly />}
         <div className="flex items-center justify-between text-sm">
           <button onClick={() => setSel(shift(sel, -7))} aria-label="Предыдущая неделя"><ChevronLeft size={18} /></button>
           <span className="text-neutral-400">{wkFrom.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })} — {wkTo.toLocaleDateString("ru-RU", { day: "numeric", month: "long" })}</span>
@@ -1632,8 +1633,8 @@ function ExtendPanel({ db, set, client }) {
 const GCOL = { chest: "#ef4444", back: "#e5e5e5", legs: "#f59e0b", shoulders: "#38bdf8", biceps: "#a78bfa", triceps: "#34d399", other: "#737373" };
 
 // Простой линейный график: series = [{ name, color, pts: [{ x: label, y: number|null }] }], одинаковые подписи x у всех серий
-function LineChart({ series, labels, unit = "", height = 170 }) {
-  const W = 320, H = height, pl = 34, pr = 10, pt = 10, pb = 24;
+function LineChart({ series, labels, unit = "", height = 170, width = 320 }) {
+  const W = width, H = height, pl = 34, pr = 10, pt = 10, pb = 24;
   const ys = series.flatMap((s) => s.pts.map((p) => p.y).filter((v) => v != null));
   if (!ys.length || labels.length < 1) return <p className="text-sm text-neutral-500">Пока мало данных для графика.</p>;
   let lo = Math.min(...ys), hi = Math.max(...ys); if (lo === hi) { lo -= 1; hi += 1; } const pad = (hi - lo) * 0.12; lo -= pad; hi += pad;
@@ -1652,8 +1653,9 @@ function LineChart({ series, labels, unit = "", height = 170 }) {
   );
 }
 
-function WeightsPanel({ db, set, client }) {
-  const [slotSel, setSlotSel] = useState(1), [vals, setVals] = useState({});
+function WeightsPanel({ db, set, client, readOnly }) {
+  const [slotSel, setSlotSel] = useState(1), [vals, setVals] = useState({}), [wide, setWide] = useState(false);
+  useEffect(() => { if (!wide) return; const f = (e) => { if (e.key === "Escape") setWide(false); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [wide]);
   const L = db.logs[client.id] || {}, W = db.weights?.[client.id] || {};
   const mine = db.plans.filter((p) => p.clientId === client.id).sort((a, b) => a.date.localeCompare(b.date));
   if (!mine.some((p) => p.exercises.length)) return null;
@@ -1686,6 +1688,14 @@ function WeightsPanel({ db, set, client }) {
       d.plans.forEach((q) => { if (q.clientId !== client.id) return; q.exercises.forEach((y) => { if (!ids.has(y.id)) return; y.rp = rp; y.sets = String(reps.length); y.reps = same ? String(reps[0]) : ""; if (y.id === own) y.rset = true; }); });
     });
   };
+  // правка факта и сложности тренером (в широком окне)
+  const saveFact = (p, x) => {
+    const y = at(p, x); if (!y) return; const k = "f" + y.id, v = vals[k]; setVals((o) => { const q = { ...o }; delete q[k]; return q; });
+    if (v == null) return; const tk = String(v).replace(/,/g, ".").split(/[^0-9.]+/).filter(Boolean);
+    const w = tk.length ? parseFloat(tk[0]) : null, reps = tk.slice(1).map((n) => Math.round(+n)).filter((n) => n > 0 && n < 100).slice(0, 12);
+    set((d) => { d.logs[client.id] ||= { days: {}, done: {}, sets: {} }; const l = d.logs[client.id]; l.sets ||= {}; const o = l.sets[y.id] || { weight: "", rpe: 0, ok: false }; l.sets[y.id] = { ...o, weight: w > 0 ? String(w) : "", reps: w > 0 ? reps.join("-") : "" }; });
+  };
+  const saveRpe = (p, x, n) => { const y = at(p, x); if (!y) return; set((d) => { d.logs[client.id] ||= { days: {}, done: {}, sets: {} }; const l = d.logs[client.id]; l.sets ||= {}; const o = l.sets[y.id] || { weight: "", rpe: 0, ok: false }; l.sets[y.id] = { ...o, rpe: n }; }); };
   // итоги и «было → стало»
   const rows = exs.map((x) => { const pts = inSlot.map((p) => ({ p, w: effW(p, x), d: doneOf(p, x) })).filter((t) => t.w != null); const a = pts[0], b = pts.at(-1); const best = pts.reduce((m, t) => (!m || t.w > m.w ? t : m), null); return { x, a, b, best, delta: pts.length > 1 ? b.w - a.w : null }; });
   const withDelta = rows.filter((r) => r.delta != null), grew = withDelta.filter((r) => r.delta > 0);
@@ -1703,9 +1713,111 @@ function WeightsPanel({ db, set, client }) {
   const gName = (g) => (LGROUPS.find(([k]) => k === g) || [, "Другое"])[1];
   const stCls = (p) => (L.done?.[p.id] ? "text-green-400" : isMissed(p, L) ? "text-red-400" : "text-neutral-500");
   const stTxt = (p) => (L.done?.[p.id] ? "выполнена" : isMissed(p, L) ? "пропущена" : p.date > today() ? "впереди" : "ждёт");
+  const summary = withDelta.length > 0 && (
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Упражнений с приростом</p><p className="text-2xl font-extrabold text-green-400">{grew.length} из {withDelta.length}</p></div>
+            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Средний прирост веса</p><p className={`text-2xl font-extrabold ${avg > 0 ? "text-green-400" : "text-white"}`}>{avg > 0 ? "+" : ""}{nf(Math.round(avg * 10) / 10)} кг</p></div>
+          </div>
+          <div className="rounded-2xl bg-neutral-800 p-3">
+            <p className="pb-1 text-sm font-semibold">Прирост: было → стало</p>
+            {withDelta.map((r) => (
+              <div key={exKey(r.x)} className="flex items-center justify-between gap-3 border-t border-white/5 py-2">
+                <div className="min-w-0"><p className="text-[13px] font-semibold">{r.x.name}</p><p className="text-[11px] text-neutral-500">{txt(r.a)} → {txt(r.b)} · лучший {nf(r.best.w)} кг{r.best.d?.reps ? ` × ${r.best.d.reps.split("-")[0]}` : ""}</p></div>
+                <span className={`shrink-0 text-sm font-bold ${r.delta > 0 ? "text-green-400" : r.delta < 0 ? "text-red-400" : "text-neutral-400"}`}>{r.delta > 0 ? "+" : ""}{nf(Math.round(r.delta * 10) / 10)} кг</span>
+              </div>))}
+          </div>
+        </div>);
+  const chartG = series.length > 0 && past.length > 1 && (
+        <div className="rounded-2xl bg-neutral-800 p-3">
+          <p className="text-sm font-semibold">График прогрессии · День {slot}</p>
+          <p className="pb-2 text-[11px] text-neutral-500">Рост рабочих весов по группам мышц, % к первой тренировке дня.</p>
+          <LineChart series={series} labels={labels} unit="%" />
+          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{series.map((s) => <span key={s.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{gName(s.name)}</span>)}</div>
+        </div>);
+  const PAL = ["#ef4444", "#f59e0b", "#4ade80", "#38bdf8", "#a78bfa", "#f472b6", "#e5e5e5", "#fb923c"];
+  const exSeries = exs.map((x, i) => ({ name: x.name, color: PAL[i % PAL.length], pts: past.map((p) => ({ y: effW(p, x) ?? null })) })).filter((q) => q.pts.some((z) => z.y != null));
+  const tabs = <div className="flex gap-2">{slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`rounded-full px-5 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>День {n}</button>)}</div>;
+  const wideView = wide && (
+    <div className="fixed inset-0 z-50 overflow-auto bg-neutral-950">
+      <div className="mx-auto max-w-[1700px] space-y-4 p-4 sm:p-6">
+        <div className="flex items-start justify-between gap-3">
+          <div><p className="text-xl font-extrabold">{client.name} · Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">{readOnly ? "Только просмотр. Веса и повторы вписывает тренер." : "План, факт и сложность правятся прямо в клетках. Сохраняется автоматически. Esc или «Закрыть» — вернуться."}</p></div>
+          <button type="button" onClick={() => setWide(false)} className="shrink-0 rounded-xl border border-neutral-700 px-4 py-2 text-sm font-semibold text-neutral-200">✕ Закрыть</button>
+        </div>
+        {tabs}
+        <Card className="space-y-3">
+          <div className="overflow-x-auto pb-1">
+            <table className="border-separate border-spacing-0 text-sm">
+              <thead><tr>
+                <th className="sticky left-0 z-10 min-w-[12rem] bg-neutral-900 pb-2 pr-3 text-left font-medium text-neutral-500">Упражнение</th>
+                {inSlot.map((p) => <th key={p.id} className="min-w-[9.5rem] px-1.5 pb-2 text-center font-semibold"><span className="block text-neutral-200">{dateRu(p.date)}</span><span className={`block text-[11px] font-normal ${stCls(p)}`}>{stTxt(p)}</span></th>)}
+              </tr></thead>
+              <tbody>
+                {exs.map((x) => (
+                  <tr key={exKey(x)}>
+                    <td className="sticky left-0 z-10 border-t border-white/5 bg-neutral-900 py-2 pr-3 align-top text-[15px] font-bold leading-tight text-white">{x.name}<span className="mt-0.5 block text-[11px] font-normal text-neutral-500">{gName(gOf(x))}</span></td>
+                    {inSlot.map((p, ci) => {
+                      const y = at(p, x);
+                      if (!y) return <td key={p.id} className="border-t border-white/5 px-1.5 text-center text-neutral-700">—</td>;
+                      const k = x.id + p.id + slot, fk = "f" + y.id, rp0 = +(L.sets?.[y.id]?.rpe || 0), pt = planText(p, x), dn = doneOf(p, x), prev = ci > 0 ? effW(inSlot[ci - 1], x) : null, now = effW(p, x), up = prev != null && now != null && now > prev, canFact = p.date <= today();
+                      const col = rp0 >= 9 ? "text-red-400" : rp0 >= 8 ? "text-amber-400" : rp0 ? "text-green-400" : "text-neutral-500";
+                      return (
+                        <td key={p.id} className="border-t border-white/5 px-1.5 py-2 align-top">
+                          <div className={`rounded-xl border p-1.5 ${up ? "border-green-900 bg-green-950/40" : "border-white/5 bg-neutral-950"}`}>
+                            {readOnly ? <p className={`border-b border-white/5 pb-1 text-center text-[15px] font-extrabold ${up ? "text-green-400" : "text-white"}`}>{pt || "—"}</p>
+                              : <input aria-label={`План ${x.name} на ${dateRu(p.date)}`} placeholder="вес-повт" value={vals[k] ?? pt ?? ""} onChange={(e) => setVals({ ...vals, [k]: e.target.value })} onBlur={() => saveCell(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className={`w-full rounded-lg bg-transparent px-1 py-1 text-center text-[15px] font-extrabold outline-none focus:ring-1 focus:ring-red-500 ${up ? "text-green-400" : "text-white"}`} />}
+                            {canFact && (
+                              <div className="mt-1 flex items-center gap-1 text-[12px]"><span className="text-neutral-500">факт</span>
+                                {readOnly ? <span className="ml-auto text-neutral-200">{dn ? dn.text : "—"}</span>
+                                  : <input aria-label={`Факт ${x.name} на ${dateRu(p.date)}`} placeholder="—" value={vals[fk] ?? dn?.text ?? ""} onChange={(e) => setVals({ ...vals, [fk]: e.target.value })} onBlur={() => saveFact(p, x)} onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }} className="min-w-0 flex-1 rounded-md bg-neutral-900 px-1.5 py-1 text-right text-[12px] text-neutral-100 outline-none focus:ring-1 focus:ring-red-500" />}
+                              </div>)}
+                            {canFact && (
+                              <div className="mt-1 flex items-center gap-1 text-[12px]"><span className="text-neutral-500">сложн.</span>
+                                {readOnly ? <span className={`ml-auto font-bold ${col}`}>{rp0 ? `${rp0}/10` : "—"}</span>
+                                  : <select aria-label={`Сложность ${x.name} на ${dateRu(p.date)}`} value={rp0} onChange={(e) => saveRpe(p, x, +e.target.value)} className={`ml-auto rounded-md bg-neutral-900 px-1 py-1 text-[12px] font-bold outline-none focus:ring-1 focus:ring-red-500 ${col}`}><option value={0}>—</option>{[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => <option key={n} value={n}>{n}/10</option>)}</select>}
+                              </div>)}
+                          </div>
+                        </td>);
+                    })}
+                  </tr>))}
+                <tr>
+                  <td className="sticky left-0 z-10 border-t border-white/10 bg-neutral-900 py-2 pr-3 text-[13px] font-semibold text-neutral-400">Средняя сложность</td>
+                  {inSlot.map((p) => { const r = rpeOf(p); return <td key={p.id} className={`border-t border-white/10 py-2 text-center text-sm font-bold ${r == null ? "text-neutral-700" : r >= 8 ? "text-red-400" : "text-white"}`}>{r == null ? "—" : `${nf(r)} / 10`}</td>; })}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p className="text-[11px] text-neutral-500">Сверху план (зелёный — вес вырос к прошлой дате), ниже факт ученика и сложность. Факт вписывается так же: вес, затем повторения (42,5-8-8-7).</p>
+        </Card>
+        {summary}
+        {past.length > 1 && (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {series.length > 0 && (
+              <Card>
+                <p className="text-sm font-semibold">График прогрессии по группам мышц · День {slot}</p>
+                <p className="pb-2 text-[11px] text-neutral-500">Рост рабочих весов, % к первой тренировке дня.</p>
+                <LineChart series={series} labels={labels} unit="%" width={640} height={260} />
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{series.map((q) => <span key={q.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: q.color }} />{gName(q.name)}</span>)}</div>
+              </Card>)}
+            {exSeries.length > 0 && (
+              <Card>
+                <p className="text-sm font-semibold">Рабочие веса по упражнениям · День {slot}</p>
+                <p className="pb-2 text-[11px] text-neutral-500">Вес в кг по датам тренировок.</p>
+                <LineChart series={exSeries} labels={labels} unit="" width={640} height={260} />
+                <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{exSeries.map((q) => <span key={q.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: q.color }} />{q.name}</span>)}</div>
+              </Card>)}
+          </div>)}
+      </div>
+    </div>);
+  if (readOnly) return (
+    <>{wideView}
+      <Card className="flex items-center justify-between gap-3"><div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">План, факт и сложность по дням</p></div><button type="button" onClick={() => setWide(true)} className="shrink-0 rounded-xl bg-red-600 px-4 py-2.5 text-sm font-semibold">⤢ На весь экран</button></Card>
+    </>);
   return (
+    <>{wideView}
     <Card className="space-y-4">
-      <div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">Впиши в клетку план: вес и повторения по подходам через дефис, например <b className="text-neutral-300">40-8-8-8</b>. Он действует на эту дату и на следующие, пока не поменяешь. Прошлые даты не меняются. Зелёный — вес вырос к прошлой дате.</p></div>
+      <div className="flex items-start justify-between gap-3"><div><p className="font-semibold">Рабочие веса и прогресс</p><p className="text-xs text-neutral-500">Впиши в клетку план: вес и повторения по подходам через дефис, например <b className="text-neutral-300">40-8-8-8</b>. Он действует на эту дату и на следующие, пока не поменяешь. Прошлые даты не меняются. Зелёный — вес вырос к прошлой дате.</p></div><button type="button" onClick={() => setWide(true)} className="shrink-0 rounded-xl bg-red-600 px-3 py-2 text-xs font-semibold">⤢ Открыть широко</button></div>
       <div className="flex gap-2">
         {slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>День {n}</button>)}
       </div>
@@ -1738,29 +1850,10 @@ function WeightsPanel({ db, set, client }) {
         </table>
       </div>
       <p className="text-[11px] text-neutral-500">«Факт» — вес и повторения клиента, ниже — сложность по этому упражнению (красная — 8 и выше, серая — 5 и ниже). Если после записи клетка не изменилась, проверь формат: вес, затем повторения (40-8-8-8).</p>
-      {withDelta.length > 0 && (
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Упражнений с приростом</p><p className="text-2xl font-extrabold text-green-400">{grew.length} из {withDelta.length}</p></div>
-            <div className="rounded-2xl bg-neutral-800 p-3"><p className="text-[11px] text-neutral-500">Средний прирост веса</p><p className={`text-2xl font-extrabold ${avg > 0 ? "text-green-400" : "text-white"}`}>{avg > 0 ? "+" : ""}{nf(Math.round(avg * 10) / 10)} кг</p></div>
-          </div>
-          <div className="rounded-2xl bg-neutral-800 p-3">
-            <p className="pb-1 text-sm font-semibold">Прирост: было → стало</p>
-            {withDelta.map((r) => (
-              <div key={exKey(r.x)} className="flex items-center justify-between gap-3 border-t border-white/5 py-2">
-                <div className="min-w-0"><p className="text-[13px] font-semibold">{r.x.name}</p><p className="text-[11px] text-neutral-500">{txt(r.a)} → {txt(r.b)} · лучший {nf(r.best.w)} кг{r.best.d?.reps ? ` × ${r.best.d.reps.split("-")[0]}` : ""}</p></div>
-                <span className={`shrink-0 text-sm font-bold ${r.delta > 0 ? "text-green-400" : r.delta < 0 ? "text-red-400" : "text-neutral-400"}`}>{r.delta > 0 ? "+" : ""}{nf(Math.round(r.delta * 10) / 10)} кг</span>
-              </div>))}
-          </div>
-        </div>)}
-      {series.length > 0 && past.length > 1 && (
-        <div className="rounded-2xl bg-neutral-800 p-3">
-          <p className="text-sm font-semibold">График прогрессии · День {slot}</p>
-          <p className="pb-2 text-[11px] text-neutral-500">Рост рабочих весов по группам мышц, % к первой тренировке дня.</p>
-          <LineChart series={series} labels={labels} unit="%" />
-          <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1">{series.map((s) => <span key={s.name} className="flex items-center gap-1.5 text-[11px] text-neutral-300"><span className="h-2 w-2 rounded-full" style={{ background: s.color }} />{gName(s.name)}</span>)}</div>
-        </div>)}
+      {summary}
+      {chartG}
     </Card>
+    </>
   );
 }
 
