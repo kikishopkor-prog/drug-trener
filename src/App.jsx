@@ -324,7 +324,7 @@ function Trainer({ db, set }) {
   return (
     <div className="space-y-5">
       <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1">
-        {[["clients", "Клиенты", Users], ["builder", "Конструктор", ClipboardList], ["library", "Библиотека", Library], ["memos", "Памятки", BookOpen], ["access", "Доступ", Power]].map(([k, l, I]) => (
+        {[["clients", "Клиенты", Users], ["builder", "Конструктор", ClipboardList], ["library", "Библиотека", Library], ["memos", "Методички", BookOpen], ["access", "Доступ", Power]].map(([k, l, I]) => (
           <button key={k} onClick={() => { setTab(k); setOpen(null); }} className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-full px-4 py-2 text-sm ${tab === k ? "bg-white text-black" : "bg-neutral-900 text-neutral-400"}`}><I size={16} />{l}</button>
         ))}
       </div>
@@ -658,7 +658,7 @@ function ClientApp({ db, set }) {
         })}
       </>)}
 
-      {tab === "info" && <Memos memos={db.memos || []} open={memoOpen} setOpen={setMemoOpen} backLabel={memoFrom ? "К замерам" : "Все памятки"} onBack={() => { setMemoOpen(null); if (memoFrom) { setTab(memoFrom); setMemoFrom(null); } }} />}
+      {tab === "info" && <Memos memos={db.memos || []} open={memoOpen} setOpen={setMemoOpen} backLabel={memoFrom ? "К замерам" : "Все методички"} onBack={() => { setMemoOpen(null); if (memoFrom) { setTab(memoFrom); setMemoFrom(null); } }} />}
 
       {tab === "profile" && (<>
         <H>Профиль</H>
@@ -1403,19 +1403,8 @@ function MemosTab({ db, set }) {
   };
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3"><H>Памятки и материалы</H><Btn onClick={() => setAddOpen(true)}>+ Добавить материал</Btn></div>
+      <div className="flex items-center justify-between gap-3"><H>Методички</H><Btn onClick={() => setAddOpen(true)}>+ Добавить материал</Btn></div>
       {addOpen && <AddMaterial set={set} onClose={() => setAddOpen(false)} />}
-      <Card className="space-y-3">
-        <p className="text-sm font-semibold text-neutral-400">Новая памятка-статья</p>
-        <input placeholder="Название памятки" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} className="w-full bg-transparent text-2xl font-extrabold text-white outline-none placeholder:text-neutral-600" />
-        <div className={prev ? "hidden" : ""}><BlockEditor key={ver} value={f.blocks} onChange={(blocks) => setF((p) => ({ ...p, blocks }))} /></div>
-        {prev && <div className="rounded-2xl bg-neutral-950 p-4"><Article m={{ title: f.title || "Без названия", blocks: clean(f.blocks) }} /></div>}
-        <div className="flex flex-wrap gap-2">
-          <Btn onClick={save}>{f.id ? "Сохранить" : "Опубликовать"}</Btn>
-          <Btn red={false} onClick={() => setPrev(!prev)}>{prev ? "Вернуться к редактору" : "Как увидит клиент"}</Btn>
-          {(f.id || f.title || clean(f.blocks).length > 0) && <Btn red={false} onClick={() => load(blank)}>Отмена</Btn>}
-        </div>
-      </Card>
       {(db.memos || []).map((x) => (
         <Card key={x.id} className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
@@ -1426,7 +1415,6 @@ function MemosTab({ db, set }) {
             {x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener" className="text-sm font-semibold text-red-400">Открыть ↗</a> : <button onClick={() => setView(x.id)} className="text-sm font-semibold text-red-400">Открыть</button>}
             {delArm === x.id && <span className="text-xs text-red-300">Удалить материал? Файл тоже удалится.</span>}
             {delArm === x.id && <button onClick={() => setDelArm(null)} className="text-sm text-neutral-400">Отмена</button>}
-            {!x.n && !x.kind && <button onClick={() => { load({ id: x.id, title: x.title, link: x.link || "", blocks: memoBlocks(x) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="text-sm text-neutral-300">Изм.</button>}
             <button onClick={() => delMemo(x)} aria-label="Удалить">{delArm === x.id ? <span className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold">Удалить</span> : <Trash2 size={18} className="text-neutral-500" />}</button>
           </div>
         </Card>))}
@@ -1971,11 +1959,11 @@ function Memos({ memos, open, setOpen, onBack, backLabel }) {
     <div className="space-y-4 pb-24">
       <div className="relative overflow-hidden rounded-3xl border border-red-600/30 bg-neutral-900 bg-[radial-gradient(ellipse_at_85%_0%,rgba(220,38,38,0.45),transparent_60%)] p-6">
         <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-red-600"><BookOpen size={24} /></span>
-        <h2 className="mt-4 text-3xl font-extrabold tracking-tight">Памятки</h2>
-        <p className="mt-2 leading-relaxed text-neutral-200">Это мои памятки, которые помогут тебе добиться своих целей в тренировках <b className="text-white">раз и навсегда</b>.</p>
+        <h2 className="mt-4 text-3xl font-extrabold tracking-tight">Методички</h2>
+        <p className="mt-2 leading-relaxed text-neutral-200">Это мои методички, которые помогут тебе добиться своих целей в тренировках <b className="text-white">раз и навсегда</b>.</p>
         <p className="mt-3 text-sm text-neutral-400">Читай по одной, возвращайся, когда нужно, — всё просто и без мифов.</p>
       </div>
-      {memos.length > 3 && <Input placeholder="Поиск по памяткам" value={q} onChange={(e) => setQ(e.target.value)} />}
+      {memos.length > 3 && <Input placeholder="Поиск по методичкам" value={q} onChange={(e) => setQ(e.target.value)} />}
       {cats.length > 2 && <div className="flex flex-wrap gap-2">{cats.map((c) => <button key={c} type="button" onClick={() => setCat(c)} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${cat === c ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>{c}</button>)}</div>}
       {memos.length > 3 && <p className="text-xs text-neutral-500">Методичек: {shown.length} из {memos.length}</p>}
       {!memos.length && <p className="text-neutral-500">Тренер скоро добавит сюда материалы.</p>}
