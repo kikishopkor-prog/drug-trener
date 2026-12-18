@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { Lock, Video, Folder, ChevronDown, Home, Dumbbell, User, Plus, Check, Flame, Droplets, Moon, BookOpen, Library, Power, ListChecks, Link2, Paperclip, Undo2, Redo2, Highlighter, Footprints, Play, ChevronLeft, Users, ClipboardList, Trash2, Calendar, ChevronRight } from "lucide-react";
-import { CLOUD, hasAuth, signIn, signOut, trainerPoll, trainerInit, trainerSave, trainerLogsPatch, clientGet, clientPatch, diff, mergePatch, secret } from "./cloud.js";
+import { CLOUD, hasAuth, signIn, signOut, trainerPoll, trainerInit, trainerSave, trainerLogsPatch, clientGet, clientPatch, diff, mergePatch, secret, uploadMaterial, deleteMaterial } from "./cloud.js";
 
 const fmt = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const today = () => fmt(new Date());
@@ -85,6 +85,7 @@ const TPL_SEED = [
 
 // Статьи-памятки (автор — тренер). Разметка: ## заголовок, ### подзаголовок, - список, > цитата, --- линия, **жирный**, [текст](ссылка), ![](картинка)
 const MEMO_DEFS = [
+  ["products", "Продукты: что покупать в Корее", "Питание", 12],
   ["nutrition-basics", "Основы питания", "Питание", 8],
   ["daily-menu", "Рацион на день", "Питание", 6],
   ["training-guide", "Как тренироваться правильно", "Тренировки", 13],
@@ -93,6 +94,8 @@ const MEMO_DEFS = [
   ["habits-recovery", "Привычки и восстановление", "Восстановление", 6],
   ["track-progress", "Как отслеживать прогресс", "Прогресс", 8],
 ];
+// кликабельные ссылки (кнопки Coupang) поверх страниц-картинок: { id: { номер страницы с 0: [[слева %, сверху %, ширина %, высота %, url], …] } }
+const MEMO_LINKS = { products: {"2":[[10.0,22.5,30.19,3.44,"https://link.coupang.com/a/dfvGvF"],[41.49,26.67,29.08,3.44,"https://link.coupang.com/a/jw8gbwjIPs"],[10.0,30.83,28.53,3.44,"https://link.coupang.com/a/dfvpJe"],[39.83,30.83,32.97,3.44,"https://link.coupang.com/a/dfv5pV"],[10.0,35.0,41.68,3.44,"https://link.coupang.com/a/dfv7ia"],[10.0,54.58,18.34,3.44,"https://link.coupang.com/a/jw8lQjwBvE"],[29.64,54.58,32.97,3.44,"https://link.coupang.com/a/jw8oCw7VF6"],[37.6,58.75,21.49,3.44,"https://link.coupang.com/a/jw8rpYQlBA"],[10.0,62.92,27.79,3.44,"https://link.coupang.com/a/jw8zwsiCe4"]],"3":[[23.16,22.5,29.64,3.44,"https://link.coupang.com/a/jw8D24I12O"],[10.0,26.67,18.89,3.44,"https://link.coupang.com/a/jw8IlYCMy4"],[30.19,26.67,17.97,3.44,"https://link.coupang.com/a/dfvAlM"],[49.46,26.67,33.16,3.44,"https://link.coupang.com/a/jw8LTmtGKa"],[10.0,42.08,15.19,3.44,"https://link.coupang.com/a/jw8VidrEiW"],[47.42,57.5,37.6,3.44,"https://link.coupang.com/a/jw8QJoakdE"],[40.94,62.4,6.11,2.4,"https://link.coupang.com/a/jw82GawkLs"],[48.16,62.4,6.48,2.4,"https://link.coupang.com/a/jw87LbsejI"],[48.16,66.98,6.3,2.4,"https://link.coupang.com/a/jw9i0mSkwK"],[55.57,66.98,6.48,2.4,"https://link.coupang.com/a/jw9rTMn5C8"],[10.0,70.83,36.86,3.44,"https://link.coupang.com/a/jw9vyyZYcu"],[48.16,70.83,38.9,3.44,"https://link.coupang.com/a/jw9ztekAz6"]],"4":[[10.0,22.5,22.78,3.44,"https://link.coupang.com/a/dfvCeo"],[55.2,22.5,33.34,3.44,"https://link.coupang.com/a/jw9M0bCOpo"],[10.0,26.67,51.87,3.44,"https://link.coupang.com/a/jw932uRGPQ"],[10.0,35.0,20.01,3.44,"https://link.coupang.com/a/dfvBeX"],[31.31,35.0,32.23,3.44,"https://link.coupang.com/a/jxacbGSPQW"],[64.83,35.0,17.6,3.44,"https://link.coupang.com/a/dfvFac"],[10.0,46.25,39.09,3.44,"https://link.coupang.com/a/dfv1Qd"],[10.0,50.42,45.94,3.44,"https://link.coupang.com/a/dfvZQL"],[51.68,55.31,6.11,2.4,"https://link.coupang.com/a/dfwkSN"],[58.91,55.31,6.48,2.4,"https://link.coupang.com/a/dfwl6p"],[66.5,55.31,6.67,2.4,"https://link.coupang.com/a/dfwm5D"],[10.0,59.17,32.42,3.44,"https://link.coupang.com/a/jxahnhP0GO"],[10.0,70.42,23.53,3.44,"https://link.coupang.com/a/dfvm3E"],[34.83,70.42,15.75,3.44,"https://link.coupang.com/a/jw9SoQhgGa"],[10.0,81.67,16.49,3.44,"https://link.coupang.com/a/jw9UxZQRIy"],[10.0,85.83,39.27,3.44,"https://link.coupang.com/a/jw9XUUKTRI"]],"5":[[10.0,22.5,32.97,3.44,"https://link.coupang.com/a/jxaoGF3jDE"],[44.27,22.5,26.86,3.44,"https://link.coupang.com/a/jxayYIobJs"],[10.0,53.33,20.19,3.44,"https://link.coupang.com/a/dfvT1Y"],[31.49,53.33,13.89,3.44,"https://link.coupang.com/a/dfwiJO"]],"6":[[10.0,37.5,21.49,3.44,"https://link.coupang.com/a/dfvubF"],[32.79,37.5,33.9,3.44,"https://link.coupang.com/a/dfwaky"]],"7":[[10.0,52.5,24.64,3.44,"https://link.coupang.com/a/dfweHR"]],"8":[[6.67,17.6,86.69,7.08,"https://link.coupang.com/a/jxaFGTssKa"],[6.67,26.15,86.69,7.08,"https://link.coupang.com/a/jxaIQkhwaa"],[6.67,34.69,86.69,7.08,"https://link.coupang.com/a/jxaQadYEfY"],[6.67,43.23,86.69,7.08,"https://link.coupang.com/a/jxaRnZJYXI"],[6.67,51.77,86.69,7.08,"https://link.coupang.com/a/jxaSmcYlGe"],[6.67,68.85,86.69,7.08,"https://link.coupang.com/a/jxa4pDtU5I"]],"9":[[6.67,17.6,86.69,7.08,"https://link.coupang.com/a/dfvJGG"],[6.67,26.15,86.69,7.08,"https://link.coupang.com/a/dfvLJC"],[6.67,34.69,86.69,9.27,"https://link.coupang.com/a/dfvQs4"],[6.67,45.42,86.69,7.08,"https://link.coupang.com/a/dfvRZd"]],"10":[[6.67,17.6,86.69,7.08,"https://link.coupang.com/a/cndWaL"],[6.67,26.15,86.69,7.08,"https://link.coupang.com/a/jxatPdris8"],[6.67,34.69,86.69,7.08,"https://link.coupang.com/a/jxbMDRkzhQ"],[6.67,43.23,86.69,7.08,"https://link.coupang.com/a/jxbQz3MB7Q"],[6.67,51.77,86.69,7.08,"https://link.coupang.com/a/jxbS81lBBs"],[6.67,60.31,86.69,7.08,"https://link.coupang.com/a/jxbYTsLrj2"],[6.67,68.85,86.69,7.08,"https://link.coupang.com/a/jxb1BiyixU"]]} };
 const ARTICLES = MEMO_DEFS.map(([id, title, cat, n]) => ({ id, title, cat, n, dir: `/memos/${id}`, link: "" }));
 const OLD_MEMO_IDS = ["art1", "art2", "how-to-measure"]; // прежние памятки: заменены методичками
 const memoPages = (m) => Array.from({ length: m.n || 0 }, (_, i) => `${m.dir}/${String(i + 1).padStart(2, "0")}.webp`);
@@ -1337,6 +1340,48 @@ function BlockEditor({ value, onChange }) {
   );
 }
 
+const MAT_CATS = ["Питание", "Тренировки", "Восстановление", "Прогресс"];
+function AddMaterial({ set, onClose }) {
+  const [title, setTitle] = useState(""), [cat, setCat] = useState(MAT_CATS[0]), [file, setFile] = useState(null), [link, setLink] = useState(""), [busy, setBusy] = useState(false), [err, setErr] = useState("");
+  const pick = (e) => { const f = e.target.files?.[0]; if (!f) return; if (f.size > 45 * 1024 * 1024) { setErr("Файл больше 45 МБ. Сожмите его или дайте ссылку."); return; } setErr(""); setFile(f); if (!title.trim()) setTitle(f.name.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ")); };
+  const save = async () => {
+    if (!title.trim()) { setErr("Впишите название."); return; }
+    const lk = link.trim();
+    if (!file && !/^https?:\/\//i.test(lk)) { setErr(lk ? "Ссылка должна начинаться с http:// или https://" : "Выберите файл или вставьте ссылку."); return; }
+    setBusy(true); setErr("");
+    try {
+      let rec = { id: uid(), title: title.trim(), cat, kind: "link", url: lk };
+      if (file) {
+        if (!CLOUD) throw Object.assign(new Error("local"), { code: "local" });
+        const up = await uploadMaterial(file);
+        rec = { ...rec, kind: file.type === "application/pdf" || /\.pdf$/i.test(file.name) ? "pdf" : "img", url: up.url, file: up.path };
+      }
+      set((d) => { d.memos ||= []; d.memos.push(rec); });
+      onClose();
+    } catch (e) {
+      setErr(e.code === "local" ? "Загрузка файлов работает в онлайн-версии (с Supabase). Здесь можно добавить только ссылку." : e.code === "auth" ? "Сессия тренера закончилась. Выйдите и войдите заново." : e.code === "forbidden" ? "Нет прав на загрузку. Проверьте правила хранилища (SQL в инструкции)." : e.code === "network" ? "Нет связи. Попробуйте ещё раз." : "Не удалось загрузить файл. " + (e.message || ""));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-auto bg-black/70 p-4" onClick={(e) => { if (e.target === e.currentTarget && !busy) onClose(); }}>
+      <div className="mt-10 w-full max-w-md space-y-4 rounded-3xl border border-white/10 bg-neutral-900 p-5">
+        <h3 className="text-xl font-extrabold">Добавить материал</h3>
+        <div><p className="mb-1.5 text-xs text-neutral-400">Название</p><Input placeholder="Например: Методичка продуктов" value={title} onChange={(e) => setTitle(e.target.value)} /></div>
+        <div><p className="mb-1.5 text-xs text-neutral-400">Категория</p><div className="flex flex-wrap gap-2">{MAT_CATS.map((c) => <button key={c} type="button" onClick={() => setCat(c)} className={`rounded-full px-3.5 py-1.5 text-sm font-semibold ${cat === c ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>{c}</button>)}</div></div>
+        <div><p className="mb-1.5 text-xs text-neutral-400">Файл</p>
+          <label className="block cursor-pointer rounded-2xl border border-dashed border-neutral-600 p-4 text-center text-sm font-semibold text-neutral-200">
+            {file ? <>📎 {file.name}<span className="mt-1 block text-xs font-normal text-neutral-500">{Math.max(1, Math.round(file.size / 1024))} КБ · нажмите, чтобы заменить</span></> : <>📎 Выбрать PDF или картинку</>}
+            <input type="file" accept="application/pdf,image/*" className="hidden" onChange={pick} />
+          </label></div>
+        <div><p className="mb-1.5 text-xs text-neutral-400">Или ссылка (необязательно)</p><Input placeholder="https://" value={link} onChange={(e) => setLink(e.target.value)} /></div>
+        {err && <p className="text-sm text-red-400">{err}</p>}
+        <div className="flex gap-2"><Btn className="flex-1" onClick={save} disabled={busy}>{busy ? "Загружаю…" : "Сохранить"}</Btn><Btn red={false} onClick={onClose} disabled={busy}>Отмена</Btn></div>
+        <p className="text-xs text-neutral-500">Русские буквы в имени файла заменятся автоматически, название останется как вы написали.</p>
+      </div>
+    </div>);
+}
+
 function MemosTab({ db, set }) {
   const blank = { id: "", title: "", blocks: [nb()], link: "" };
   const [f, setF] = useState(blank), [ver, setVer] = useState(0), [prev, setPrev] = useState(false);
@@ -1349,10 +1394,19 @@ function MemosTab({ db, set }) {
     set((d) => { d.memos ||= []; if (m.id) { const k = d.memos.findIndex((x) => x.id === m.id); if (k >= 0) d.memos[k] = m; else d.memos.push(m); } else d.memos.push({ ...m, id: uid() }); });
     load(blank);
   };
+  const [addOpen, setAddOpen] = useState(false), [delArm, setDelArm] = useState(null), [view, setView] = useState(null);
+  if (view && (db.memos || []).some((x) => x.id === view)) return <Memos memos={db.memos || []} open={view} setOpen={setView} onBack={() => setView(null)} backLabel="К списку материалов" />;
+  const delMemo = (x) => {
+    if (x.kind && delArm !== x.id) { setDelArm(x.id); return; }
+    setDelArm(null); set((d) => { d.memos = d.memos.filter((y) => y.id !== x.id); });
+    if (x.file) deleteMaterial(x.file).catch(() => {});
+  };
   return (
     <div className="space-y-4">
-      <H>Памятки для клиентов</H>
+      <div className="flex items-center justify-between gap-3"><H>Памятки и материалы</H><Btn onClick={() => setAddOpen(true)}>+ Добавить материал</Btn></div>
+      {addOpen && <AddMaterial set={set} onClose={() => setAddOpen(false)} />}
       <Card className="space-y-3">
+        <p className="text-sm font-semibold text-neutral-400">Новая памятка-статья</p>
         <input placeholder="Название памятки" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} className="w-full bg-transparent text-2xl font-extrabold text-white outline-none placeholder:text-neutral-600" />
         <div className={prev ? "hidden" : ""}><BlockEditor key={ver} value={f.blocks} onChange={(blocks) => setF((p) => ({ ...p, blocks }))} /></div>
         {prev && <div className="rounded-2xl bg-neutral-950 p-4"><Article m={{ title: f.title || "Без названия", blocks: clean(f.blocks) }} /></div>}
@@ -1364,10 +1418,16 @@ function MemosTab({ db, set }) {
       </Card>
       {(db.memos || []).map((x) => (
         <Card key={x.id} className="flex items-center justify-between gap-3">
-          <div><p className="font-semibold">{x.title}</p><p className="text-xs text-neutral-500">{x.n ? `${x.cat || "Методичка"} · ${x.n} стр.` : `${readMin(memoBlocks(x))} мин чтения`}</p></div>
+          <div className="flex min-w-0 items-center gap-3">
+            {x.kind && <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-[11px] font-extrabold ${x.kind === "link" ? "bg-sky-950 text-sky-300" : "bg-red-950 text-red-300"}`}>{x.kind === "pdf" ? "PDF" : x.kind === "img" ? "IMG" : "URL"}</span>}
+            <div className="min-w-0"><p className="font-semibold">{x.title}</p><p className="text-xs text-neutral-500">{x.kind ? `${x.cat || "Материал"} · ${x.kind === "link" ? "ссылка" : x.kind === "pdf" ? "PDF" : "картинка"}` : x.n ? `${x.cat || "Методичка"} · ${x.n} стр.` : `${readMin(memoBlocks(x))} мин чтения`}</p></div>
+          </div>
           <div className="flex items-center gap-3">
-            {!x.n && <button onClick={() => { load({ id: x.id, title: x.title, link: x.link || "", blocks: memoBlocks(x) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="text-sm text-neutral-300">Изм.</button>}
-            <button onClick={() => set((d) => { d.memos = d.memos.filter((y) => y.id !== x.id); })} aria-label="Удалить"><Trash2 size={18} className="text-neutral-500" /></button>
+            {x.url ? <a href={x.url} target="_blank" rel="noreferrer noopener" className="text-sm font-semibold text-red-400">Открыть ↗</a> : <button onClick={() => setView(x.id)} className="text-sm font-semibold text-red-400">Открыть</button>}
+            {delArm === x.id && <span className="text-xs text-red-300">Удалить материал? Файл тоже удалится.</span>}
+            {delArm === x.id && <button onClick={() => setDelArm(null)} className="text-sm text-neutral-400">Отмена</button>}
+            {!x.n && !x.kind && <button onClick={() => { load({ id: x.id, title: x.title, link: x.link || "", blocks: memoBlocks(x) }); window.scrollTo({ top: 0, behavior: "smooth" }); }} className="text-sm text-neutral-300">Изм.</button>}
+            <button onClick={() => delMemo(x)} aria-label="Удалить">{delArm === x.id ? <span className="rounded-lg bg-red-600 px-3 py-1.5 text-xs font-bold">Удалить</span> : <Trash2 size={18} className="text-neutral-500" />}</button>
           </div>
         </Card>))}
     </div>
@@ -1661,7 +1721,7 @@ function LineChart({ series, labels, unit = "", height = 170, width = 320 }) {
 }
 
 function WeightsPanel({ db, set, client, readOnly }) {
-  const [slotSel, setSlotSel] = useState(1), [vals, setVals] = useState({}), [wide, setWide] = useState(false);
+  const [slotSel, setSlotSel] = useState(1), [vals, setVals] = useState({}), [wide, setWide] = useState(false), [showOld, setShowOld] = useState(false);
   useEffect(() => { if (!wide) return; const f = (e) => { if (e.key === "Escape") setWide(false); }; window.addEventListener("keydown", f); return () => window.removeEventListener("keydown", f); }, [wide]);
   const L = db.logs[client.id] || {}, W = db.weights?.[client.id] || {};
   const mine = db.plans.filter((p) => p.clientId === client.id).sort((a, b) => a.date.localeCompare(b.date));
@@ -1673,7 +1733,13 @@ function WeightsPanel({ db, set, client, readOnly }) {
   const slots = [...new Set(Object.values(slotOf))].sort((a, b) => a - b);
   const slot = slots.includes(slotSel) ? slotSel : slots[0];
   const inSlot = mine.filter((p) => slotOf[p.id] === slot);
-  const exs = []; inSlot.forEach((p) => p.exercises.forEach((x) => { if (!exs.some((y) => exKey(y) === exKey(x))) exs.push(x); }));
+  const allEx = []; inSlot.forEach((p) => p.exercises.forEach((x) => { if (!allEx.some((y) => exKey(y) === exKey(x))) allEx.push(x); }));
+  // по умолчанию — только упражнения последней тренировки этого дня, остальные (из прошлых программ) под кнопкой
+  const lastEx = inSlot.at(-1)?.exercises || [];
+  const curEx = allEx.filter((x) => lastEx.some((y) => exKey(y) === exKey(x)));
+  const exs = showOld || !curEx.length ? allEx : curEx, hiddenN = allEx.length - exs.length;
+  const oldBtn = (hiddenN > 0 || (showOld && curEx.length && allEx.length > curEx.length)) && <button type="button" onClick={() => setShowOld(!showOld)} className="rounded-full border border-neutral-700 px-3 py-1.5 text-xs font-semibold text-neutral-300">{showOld ? "Скрыть упражнения из прошлых программ" : `Показать упражнения из прошлых программ (${hiddenN})`}</button>;
+
   const at = (p, x) => p.exercises.find((y) => exKey(y) === exKey(x));
   const planRp = (y) => y?.rp || (y?.sets && /^\d+$/.test(String(y.reps || "").trim()) ? Array(Math.min(+y.sets, 12)).fill(String(y.reps).trim()).join("-") : "");
   const planText = (p, x) => { const y = at(p, x); if (!y) return null; const w = awOn(W, y, p.date), rp = planRp(y); return [w != null ? nf(w) : "", rp].filter(Boolean).join("-"); };
@@ -1752,6 +1818,7 @@ function WeightsPanel({ db, set, client, readOnly }) {
           <button type="button" onClick={() => setWide(false)} className="shrink-0 rounded-xl border border-neutral-700 px-4 py-2 text-sm font-semibold text-neutral-200">✕ Закрыть</button>
         </div>
         {tabs}
+        {oldBtn}
         <Card className="space-y-3">
           <div className="overflow-x-auto pb-1">
             <table className="border-separate border-spacing-0 text-sm">
@@ -1827,6 +1894,7 @@ function WeightsPanel({ db, set, client, readOnly }) {
       <div className="flex gap-2">
         {slots.map((n) => <button key={n} type="button" onClick={() => setSlotSel(n)} className={`flex-1 rounded-full px-3 py-2 text-sm font-semibold ${n === slot ? "bg-red-600 text-white" : "bg-neutral-800 text-neutral-400"}`}>День {n}</button>)}
       </div>
+      {oldBtn}
       <div className="-mx-4 overflow-x-auto px-4 pb-1">
         <table className="border-separate border-spacing-0 text-xs">
           <thead><tr>
@@ -1873,6 +1941,7 @@ function MemoPager({ m }) {
       <p className="text-xs font-semibold uppercase tracking-widest text-red-500">{m.cat || "Методичка"} · {pages.length} стр.</p>
       <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-black" onTouchStart={(e) => { t0.current = e.touches[0].clientX; }} onTouchEnd={(e) => { if (t0.current == null) return; const dx = e.changedTouches[0].clientX - t0.current; t0.current = null; if (Math.abs(dx) > 50) go(i + (dx < 0 ? 1 : -1)); }}>
         <img key={i} src={pages[i]} alt={`${m.title}, страница ${i + 1}`} className="block w-full select-none" draggable={false} />
+        {(MEMO_LINKS[m.id]?.[i] || []).map(([x, y, w, h, u], k) => <a key={k} href={u} target="_blank" rel="noreferrer noopener sponsored" aria-label="Открыть товар в Coupang" className="absolute z-10 rounded-md" style={{ left: `${x}%`, top: `${y}%`, width: `${w}%`, height: `${h}%` }} />)}
         <button type="button" aria-label="Назад" onClick={() => go(i - 1)} className="absolute inset-y-0 left-0 w-1/4" />
         <button type="button" aria-label="Дальше" onClick={() => go(i + 1)} className="absolute inset-y-0 right-0 w-1/4" />
       </div>
@@ -1911,6 +1980,14 @@ function Memos({ memos, open, setOpen, onBack, backLabel }) {
       {memos.length > 3 && <p className="text-xs text-neutral-500">Методичек: {shown.length} из {memos.length}</p>}
       {!memos.length && <p className="text-neutral-500">Тренер скоро добавит сюда материалы.</p>}
       {shown.map((x) => {
+        if (x.kind && x.url) return (
+          <a key={x.id} href={x.url} target="_blank" rel="noreferrer noopener" className="block">
+            <Card className="flex items-center gap-4 hover:border-red-600/50">
+              <span className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl text-xs font-extrabold ${x.kind === "link" ? "bg-sky-950 text-sky-300" : "bg-red-950 text-red-300"}`}>{x.kind === "pdf" ? "PDF" : x.kind === "img" ? "IMG" : "URL"}</span>
+              <div className="min-w-0 flex-1"><p className="text-lg font-bold leading-snug">{x.title}</p><p className="mt-1 text-xs text-red-500">{x.cat}{x.kind === "link" ? " · ссылка" : " · откроется в новой вкладке"}</p></div>
+              <span className="shrink-0 text-neutral-500">↗</span>
+            </Card>
+          </a>);
         if (x.n) return (
           <Card key={x.id} onClick={() => setOpen(x.id)} className="flex cursor-pointer items-center gap-4 hover:border-red-600/50">
             <img src={memoPages(x)[0]} alt="" loading="lazy" className="h-24 w-[54px] shrink-0 rounded-xl border border-white/10 bg-black object-cover object-top" />

@@ -58,6 +58,29 @@ export const trainerLogsPatch = (cid, patch) => rpc("trainer_logs_patch", { p_ci
 export const clientGet = (token, ver) => rpc("client_get", { p_token: token, p_ver: ver ?? null }, false);
 export const clientPatch = (token, patch) => rpc("client_patch", { p_token: token, p_patch: patch }, false);
 
+/* ---------- файлы-материалы (Supabase Storage, корзина materials) ---------- */
+async function authHeader() {
+  if (!auth) throw Object.assign(new Error("auth"), { code: "auth" });
+  if (auth.expires_at - Date.now() < 60000) await refreshAuth();
+  return { apikey: KEY, Authorization: `Bearer ${auth.access_token}` };
+}
+const safeName = (name) => {
+  const m = String(name || "").match(/^(.*?)(\.[A-Za-z0-9]{1,5})?$/), base = (m?.[1] || "").replace(/[^A-Za-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 40) || "file";
+  return base + (m?.[2] || "").toLowerCase();
+};
+export async function uploadMaterial(file) {
+  const path = `${Date.now()}_${secret().slice(0, 8)}_${safeName(file.name)}`;
+  let r;
+  try { r = await fetch(`${URL_}/storage/v1/object/materials/${path}`, { method: "POST", headers: { ...(await authHeader()), "Content-Type": file.type || "application/octet-stream" }, body: file }); }
+  catch (e) { throw e.code ? e : Object.assign(new Error("network"), { code: "network" }); }
+  if (!r.ok) { let msg = ""; try { msg = (await r.json()).message || ""; } catch {} throw Object.assign(new Error(msg || "upload"), { code: r.status === 401 || r.status === 403 ? "forbidden" : "error" }); }
+  return { path, url: `${URL_}/storage/v1/object/public/materials/${path}` };
+}
+export async function deleteMaterial(path) {
+  const r = await fetch(`${URL_}/storage/v1/object/materials/${path}`, { method: "DELETE", headers: await authHeader() });
+  if (!r.ok) throw Object.assign(new Error("delete"), { code: "error" });
+}
+
 /* ---------- разница между двумя состояниями (null = удалить) ---------- */
 const isObj = (x) => x && typeof x === "object" && !Array.isArray(x);
 export function diff(a, b) {
