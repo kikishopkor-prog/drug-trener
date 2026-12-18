@@ -265,7 +265,7 @@ function Trainer({ db, set }) {
     set((d) => { d.clients.push({ id: uid(), token: secret(), tg: d.clients[0]?.tg || "", name: form.name.trim() }); });
     setForm(null);
   };
-  const [dow, setDow] = useState(1);
+  const [dow, setDow] = useState(1), [bSheet, setBSheet] = useState(false);
   const [copied, setCopied] = useState(false);
   const cur = plan.wk[dow] || { title: "", exercises: [] };
   const setCur = (v) => setPlan({ ...plan, wk: { ...plan.wk, [dow]: { ...cur, ...v } } });
@@ -414,30 +414,21 @@ function Trainer({ db, set }) {
                   {plan.wk[i]?.exercises.length > 0 && <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full bg-white" />}</button>))}
             </div>
             <Input placeholder="Название тренировки (Pull & Back)" value={cur.title} onChange={(e) => setCur({ title: e.target.value })} />
-            {cur.exercises.map((e) => (
-              <div key={e.id} className="space-y-2 rounded-2xl bg-neutral-800 p-3">
-                <div className="flex items-center justify-between gap-2"><p className="text-sm font-semibold">{e.name}</p><button type="button" aria-label="Убрать упражнение" onClick={() => setCur({ exercises: cur.exercises.filter((x) => x.id !== e.id) })}><Trash2 size={16} className="text-neutral-500" /></button></div>
-                <div className="grid grid-cols-3 gap-2">
-                  <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Подходы</span><InputS type="number" inputMode="numeric" min="1" placeholder="3" value={e.sets ?? ""} onChange={(ev) => updEx(e.id, { sets: ev.target.value })} /></label>
-                  <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Повторения</span><InputS placeholder="8–10" value={e.reps ?? ""} onChange={(ev) => updEx(e.id, { reps: ev.target.value })} /></label>
-                  <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Вес, кг</span><InputS type="number" step="0.5" inputMode="decimal" placeholder="40" value={e.w ?? ""} onChange={(ev) => updEx(e.id, { w: ev.target.value })} /></label>
-                </div>
-                <InputS placeholder="Комментарий, техника" value={e.comment || ""} onChange={(ev) => updEx(e.id, { comment: ev.target.value })} />
+            {cur.exercises.map((e, i) => (
+              <div key={e.id} className="flex items-center gap-2 rounded-2xl bg-neutral-800 px-3 py-2.5">
+                <span className="w-5 shrink-0 text-xs text-neutral-500">{i + 1}</span>
+                <p className="min-w-0 flex-1 text-sm font-semibold">{e.name}</p>
+                <button type="button" aria-label="Выше" disabled={i === 0} onClick={() => { const a = [...cur.exercises]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; setCur({ exercises: a }); }} className="rounded-lg px-2 py-1 text-neutral-400 disabled:opacity-25">↑</button>
+                <button type="button" aria-label="Ниже" disabled={i === cur.exercises.length - 1} onClick={() => { const a = [...cur.exercises]; [a[i + 1], a[i]] = [a[i], a[i + 1]]; setCur({ exercises: a }); }} className="rounded-lg px-2 py-1 text-neutral-400 disabled:opacity-25">↓</button>
+                <button type="button" aria-label="Убрать упражнение" onClick={() => setCur({ exercises: cur.exercises.filter((x) => x.id !== e.id) })}><Trash2 size={16} className="text-neutral-500" /></button>
               </div>
             ))}
             {!cur.exercises.length && <p className="text-xs text-neutral-500">В этот день пока пусто — это день отдыха.</p>}
-            <div className="space-y-2 rounded-2xl border border-dashed border-white/10 p-3">
-              <LibPicker lib={db.library} label="Выбрать из библиотеки:" onPick={(x) => setEx({ ...ex, libId: x.id, name: x.name, url: x.url || "", comment: x.comment || "" })} />
-              <Input placeholder="Упражнение" value={ex.name} onChange={(e) => setEx({ ...ex, name: e.target.value })} />
-              <Input placeholder="Ссылка YouTube / Vimeo" value={ex.url} onChange={(e) => setEx({ ...ex, url: e.target.value })} />
-              <div className="grid grid-cols-3 gap-2">
-                <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Подходы</span><Input type="number" inputMode="numeric" min="1" placeholder="3" value={ex.sets} onChange={(e) => setEx({ ...ex, sets: e.target.value })} /></label>
-                <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Повторения</span><Input placeholder="8–10" value={ex.reps} onChange={(e) => setEx({ ...ex, reps: e.target.value })} /></label>
-                <label className="block"><span className="mb-1 block text-[11px] text-neutral-500">Вес, кг</span><Input type="number" step="0.5" inputMode="decimal" placeholder="40" value={ex.w} onChange={(e) => setEx({ ...ex, w: e.target.value })} /></label>
-              </div>
-              <Input placeholder="Комментарий (техника, отдых)" value={ex.comment} onChange={(e) => setEx({ ...ex, comment: e.target.value })} />
-              <Btn red={false} onClick={() => { if (ex.name) { setCur({ exercises: [...cur.exercises, { ...ex, id: uid() }] }); setEx({ name: "", url: "", comment: "", sets: "", reps: "", w: "", libId: "" }); } }}>Добавить упражнение в этот день</Btn>
-            </div>
+            <Btn red={false} onClick={() => setBSheet(true)}>+ Добавить упражнение</Btn>
+            {bSheet && <ReplaceSheet lib={db.library || []} mode="add" hasFuture builder onClose={() => setBSheet(false)}
+              onPick={(it) => { setCur({ exercises: [...cur.exercises, { id: uid(), libId: it.libId || "", name: it.name, url: it.url || "", comment: it.comment || "", sets: "", reps: "", w: "" }] }); setBSheet(false); }}
+              onNew={(name, group) => { const id = uid(); set((d) => { d.library ||= []; d.library.push({ id, name, url: "", comment: "", group }); }); setCur({ exercises: [...cur.exercises, { id: uid(), libId: id, name, url: "", comment: "", sets: "", reps: "", w: "" }] }); setBSheet(false); }} />}
+            <p className="text-xs text-neutral-500">Здесь только список упражнений. Подходы, повторы и веса вы вписываете потом в таблице клиента («Открыть широко»).</p>
             <p className="text-xs text-neutral-500">Белая точка на дне — упражнения добавлены. Уже выполненные тренировки при пересоздании не удаляются.</p>
             <Btn onClick={savePlan} className="w-full">Создать программу</Btn>
             <div className="space-y-2 border-t border-white/5 pt-3">
@@ -1709,7 +1700,7 @@ function LineChart({ series, labels, unit = "", height = 170, width = 320 }) {
 }
 
 const SHEET_GROUPS = [["all", "Все"], ["chest", "Грудь"], ["back", "Спина"], ["legs", "Ноги и ягодицы"], ["shoulders", "Плечи"], ["arms", "Руки"], ["other", "Пресс и другое"]];
-function ReplaceSheet({ lib, mode, x, prev, hasFuture, onClose, onPick, onMove, onDelete, onNew }) {
+function ReplaceSheet({ lib, mode, x, prev, hasFuture, builder, onClose, onPick, onMove, onDelete, onNew }) {
   const [q, setQ] = useState(""), [g, setG] = useState("all"), [delArm, setDelArm] = useState(false), [nw, setNw] = useState(false), [nn, setNn] = useState(""), [ng, setNg] = useState("chest");
   const inG = (it) => { const k = it.group || "other"; return g === "all" || k === g || (g === "arms" && (k === "biceps" || k === "triceps")); };
   const items = (lib || []).filter((it) => inG(it) && (!q.trim() || it.name.toLowerCase().includes(q.trim().toLowerCase())));
@@ -1741,7 +1732,7 @@ function ReplaceSheet({ lib, mode, x, prev, hasFuture, onClose, onPick, onMove, 
             <span className="flex-1" />
             {delArm ? <><span className="text-xs text-red-300">Удалить из дня?</span><Btn onClick={onDelete}>Удалить</Btn><Btn red={false} onClick={() => setDelArm(false)}>Нет</Btn></> : <Btn red={false} disabled={!hasFuture} onClick={() => setDelArm(true)}><span className="text-red-400">Удалить из дня</span></Btn>}
           </div>)}
-        <p className="mt-3 text-xs text-neutral-500">Меняются невыполненные тренировки этого дня: название, видео и описание. Прошлые остаются как были, история весов не теряется.</p>
+        {!builder && <p className="mt-3 text-xs text-neutral-500">Меняются невыполненные тренировки этого дня: название, видео и описание. Прошлые остаются как были, история весов не теряется.</p>}
       </div>
     </div>);
 }
